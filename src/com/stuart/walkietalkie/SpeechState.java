@@ -64,4 +64,44 @@ public class SpeechState {
         speaking = false;
         HANDLER.removeCallbacks(WATCHDOG);
     }
+
+    // v1.72: the silence latch (the "shut up" fix). Interrupting
+    // speech used to stop only the utterance playing at that
+    // instant — queued sentences and the reply's still-streaming
+    // chunks started her talking again, and a spoken "shut up"
+    // was itself mic-dropped because capture drops audio while
+    // she speaks. The latch stays down until Stuart sends a new
+    // note/message (he is engaging again) or switches the speech
+    // mode to Firehose; every non-phrase speech path checks it.
+    // The interrupt hook lets any process-local caller (the widget
+    // recorder in TalkService included) stop the activity's live
+    // TTS/MediaPlayer engines, which only MainActivity owns.
+    private static volatile boolean muted = false;
+    private static volatile Runnable interruptHook;
+
+    public static void setInterruptHook(Runnable hook) {
+        interruptHook = hook;
+    }
+
+    public static boolean isMuted() {
+        return muted;
+    }
+
+    public static void setMuted(boolean m) {
+        muted = m;
+    }
+
+    /** Latch silence and stop whatever is playing, everywhere. */
+    public static void requestSilence() {
+        muted = true;
+        Runnable hook = interruptHook;
+        if (hook != null) {
+            try { hook.run(); } catch (Exception ignored) {}
+        }
+        LogStore.appendLine("SpeechState: silence requested (latch down).");
+    }
+
+    public static void clearSilence() {
+        muted = false;
+    }
 }

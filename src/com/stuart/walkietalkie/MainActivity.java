@@ -95,9 +95,15 @@ public class MainActivity extends Activity {
         TextView label;
         TextView state;
     }
+    // v1.72: speech MODES replace the overlapping autospeak /
+    // Shut-Up toggles (consolidated design, 2026-10-26 00:21).
+    static final int MODE_FIREHOSE = 0;
+    static final int MODE_PHRASES = 1;
+    static final int MODE_SHUTUP = 2;
     Row rowConnect;
     Row rowAutoConnect;
     Row rowAutospeak;
+    LinearLayout phraseBox;
     TextView speakerOverrideButton;
     Row rowBtSignal;
     Row rowVoice;
@@ -232,6 +238,20 @@ public class MainActivity extends Activity {
         if (!"text".equals(prefs.getString("voice_modality", "text"))) {
             prefs.edit().putString("voice_modality", "text").apply();
         }
+        // v1.72 migration: the old autospeak toggle maps onto the
+        // speech mode once — autospeak ON was Firehose; OFF (Stuart's
+        // normal state) becomes Phrase bank, so triggered phrases
+        // and the summons still speak while chat stays silent.
+        if (!prefs.contains("speech_mode")) {
+            prefs.edit().putInt("speech_mode",
+                    prefs.getBoolean("autospeak_main", true)
+                            ? MODE_FIREHOSE : MODE_PHRASES).apply();
+        }
+        // v1.72: this activity owns the live speech engines; the
+        // silence latch's hook stops them for any caller.
+        SpeechState.setInterruptHook(new Runnable() {
+            @Override public void run() { stopSpeechEngines(); }
+        });
         // Live-refresh the header indicators (media volume + whether
         // the volume rocker currently runs the walkie) whenever the
         // underlying system settings change — the v1.11-era status
@@ -384,23 +404,24 @@ public class MainActivity extends Activity {
         root.addView(rowAutoConnect.box);
         refreshAutoConnectButton();
 
-        rowAutospeak = makeRow("Speak main-chat replies", new android.view.View.OnClickListener() {
-            @Override public void onClick(android.view.View v) { toggleAutospeak(); }
+        rowAutospeak = makeRow("Speech mode", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { cycleSpeechMode(); }
         });
         root.addView(rowAutospeak.box);
-        refreshAutospeakButton();
+        refreshModeUi();
 
         speakerOverrideButton = new TextView(this);
         speakerOverrideButton.setGravity(android.view.Gravity.CENTER);
         speakerOverrideButton.setOnClickListener(new android.view.View.OnClickListener() {
-            @Override public void onClick(android.view.View v) { toggleSpeakerOverride(); }
+            @Override public void onClick(android.view.View v) { cycleSpeechMode(); }
         });
         root.addView(speakerOverrideButton);
 
-        // v1.66: the Console's Shut-Up row — name + state only,
-        // no emoji (Palette: words carry it). Same pref/handler
-        // as the tray cell; refresh keeps them agreeing.
-        rowShutUp = makeRow("Shut-Up", new android.view.View.OnClickListener() {
+        // v1.72: the old Shut-Up row is now the plainly-named
+        // route gate it always was underneath (v1.53 ruling: the
+        // gate stays, the override is Stuart's manual option).
+        // Name + state only, per his standing rule.
+        rowShutUp = makeRow("Speaker override", new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { toggleSpeakerOverride(); }
         });
         root.addView(rowShutUp.box);
@@ -759,8 +780,16 @@ public class MainActivity extends Activity {
         LinearLayout cardTalk = makeCard("TALK & SEND");
         LinearLayout cardDiag = makeCard("DIAGNOSTICS");
         LinearLayout cardSetup = makeCard("SETUP");
+        // v1.72: PHRASE BANK card — the bank is data (PhraseBank);
+        // rows test-speak entries, and Add phrase writes a new
+        // entry to the runtime store without a rebuild.
+        LinearLayout cardPhrases = makeCard("PHRASE BANK");
+        phraseBox = new LinearLayout(this);
+        phraseBox.setOrientation(LinearLayout.VERTICAL);
+        cardPhrases.addView(phraseBox);
         settingsBox.addView(cardConn);
         settingsBox.addView(cardSpeech);
+        settingsBox.addView(cardPhrases);
         settingsBox.addView(cardVoices);
         settingsBox.addView(cardTalk);
         settingsBox.addView(cardDiag);
@@ -898,6 +927,8 @@ public class MainActivity extends Activity {
             }
         }
 
+        refreshPhraseUi();
+        refreshModeUi();
         setContentView(mainRoot);
 
         // v1.54: 1 Hz presence refresh — the state field follows
@@ -934,6 +965,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        SpeechState.setInterruptHook(null);
         destroyed = true;
         linkWanted = false;
         linkGeneration++;
@@ -1134,11 +1166,15 @@ public class MainActivity extends Activity {
                 if (gen == linkGeneration) {
                     lastReplyMp3Path = mp3Path;
                     persistLastReply();
-                    playMp3(mp3Path);
+                    // v1.72: server TTS is chat speech — modes +
+                    // the silence latch govern it like any reply.
+                    if (chatSpeechAllowed()) playMp3(mp3Path);
+                    else log("Server reply audio held — speech mode is "
+                            + modeName(speechMode()) + ".");
                 }
             }
             @Override public void onTtsUnavailable(String messageId, String replyText) {
-                if (gen == linkGeneration) speakLocal(replyText);
+                if (gen == linkGeneration && chatSpeechAllowed()) speakLocal(replyText);
             }
             @Override public void onSpeak(String chunk, boolean flush) {
                 if (gen == linkGeneration) speakChunk(chunk, flush);
@@ -1180,7 +1216,10 @@ public class MainActivity extends Activity {
                 // must not become the repeatable last reply.
                 if (gen == linkGeneration) ui.post(new Runnable() {
                     @Override public void run() {
-                        if (gen == linkGeneration) speakWithMode("over", false);
+                        // v1.72: "over" is chat speech — Firehose only.
+                        if (gen == linkGeneration && chatSpeechAllowed()) {
+                            speakWithMode("over", false);
+                        }
                     }
                 });
             }
@@ -1212,50 +1251,83 @@ public class MainActivity extends Activity {
 
     // ---------- autospeak: replies to main-app messages ----------
 
-    void refreshAutospeakButton() {
-        boolean on = prefs.getBoolean("autospeak_main", true);
-        rowToggle(rowAutospeak, on);
+    // ---------- v1.72 speech modes ----------
+
+    int speechMode() {
+        int m = prefs.getInt("speech_mode", MODE_PHRASES);
+        return (m >= MODE_FIREHOSE && m <= MODE_SHUTUP) ? m : MODE_PHRASES;
     }
 
-    void toggleAutospeak() {
-        boolean on = !prefs.getBoolean("autospeak_main", true);
-        prefs.edit().putBoolean("autospeak_main", on).apply();
-        refreshAutospeakButton();
-        log("Autospeak main-chat replies " + (on
-                ? "ON — with headphones connected, Alli's main-chat replies are read aloud."
-                : "OFF."));
-        refreshPresence();
+    static String modeName(int m) {
+        return m == MODE_FIREHOSE ? "Firehose"
+                : m == MODE_SHUTUP ? "Shut up" : "Phrases";
     }
 
-    // ---------- speaker override: read aloud without a BT/wired route (v1.53) ----------
-
-    void refreshSpeakerOverrideButton() {
-        // Stuart's semantics (v1.60): "Shut-Up ON" means Alli IS
-        // shut up — quiet on the speaker. The pref stores the
-        // inverse (speaker_override = she speaks on speaker), so
-        // the label flips it. Name + state only, no descriptions
-        // (his ruling: don't over-explain; trust convention).
-        // Amber stays on the loud state — the one worth noticing.
-        boolean override = prefs.getBoolean("speaker_override", false);
-        boolean shutUp = !override;
+    /** Mode state visible as name + state only (Stuart's rule):
+     *  the tray cell and the Console row both show just the mode. */
+    void refreshModeUi() {
+        int m = speechMode();
+        if (rowAutospeak != null) {
+            rowAutospeak.state.setText(modeName(m) + " ›");
+            rowAutospeak.state.setTextColor(0xFFCBBDEE);
+            rowAutospeak.label.setTextColor(0xFFEDE7F6);
+        }
         if (speakerOverrideButton != null) {
             speakerOverrideButton.setTextSize(13.5f);
             speakerOverrideButton.setSingleLine(true);
             if (fontTextSemi != null) {
                 speakerOverrideButton.setTypeface(fontTextSemi);
             }
-            speakerOverrideButton.setText(
-                    shutUp ? "Shut-Up: ON" : "Shut-Up: OFF");
+            speakerOverrideButton.setText("Mode: " + modeName(m));
+            // Amber marks the loudest state (Firehose), as it
+            // marked the loud Shut-Up state before.
+            boolean loud = m == MODE_FIREHOSE;
             speakerOverrideButton.setTextColor(
-                    override ? 0xFF211709 : 0xFFF4F0FF);
-            speakerOverrideButton.setBackground(override
+                    loud ? 0xFF211709 : 0xFFF4F0FF);
+            speakerOverrideButton.setBackground(loud
                     ? stripBg(0xFFFFB340, 0xFFFFB340, 12)
                     : stripBg(0x4D000000, 0xFF6B573F, 12));
         }
+        refreshPresence();
+    }
+
+    void cycleSpeechMode() {
+        int m = (speechMode() + 1) % 3;
+        prefs.edit().putInt("speech_mode", m).apply();
+        if (m == MODE_SHUTUP) {
+            // Nothing speaks: switching to Shut up stops current
+            // speech too (v1.69 interrupt behaviour, kept).
+            interruptSpeech();
+        }
+        if (m == MODE_FIREHOSE) {
+            SpeechState.clearSilence();
+        }
+        log("Speech mode: " + modeName(m) + (m == MODE_FIREHOSE
+                ? " — chat replies read aloud (route gate applies)."
+                : m == MODE_PHRASES
+                    ? " — chat silent; Alli's triggered phrases speak."
+                    : " — nothing speaks, except the summons knocks."));
+        refreshModeUi();
+        WalkieWidget.setRouteLine(this, widgetRouteLine());
+    }
+
+    /** Chat speech (bound turns, external + side replies, "over",
+     *  server TTS) happens only in Firehose and never through the
+     *  silence latch. Phrase speech has its own gate (firePhrase). */
+    boolean chatSpeechAllowed() {
+        return speechMode() == MODE_FIREHOSE && !SpeechState.isMuted();
+    }
+
+    // ---------- speaker override: read aloud without a BT/wired route (v1.53) ----------
+
+    void refreshSpeakerOverrideButton() {
+        // v1.72: this refreshes only the Console's Speaker
+        // override row (the Firehose route gate). The tray cell
+        // shows the speech MODE now (refreshModeUi). Name + state
+        // only; amber marks the loud state (override on).
+        boolean override = prefs.getBoolean("speaker_override", false);
         if (rowShutUp != null) {
-            // v1.66 row form: name + state, no emoji; amber still
-            // marks the LOUD state (override on = Shut-Up OFF).
-            rowShutUp.state.setText(shutUp ? "ON" : "OFF");
+            rowShutUp.state.setText(override ? "ON" : "OFF");
             if (override) {
                 rowShutUp.box.setBackground(stripBg(0xFFFFB340, 0xFFFFB340, 12));
                 rowShutUp.label.setTextColor(0xFF1A1526);
@@ -1373,9 +1445,11 @@ public class MainActivity extends Activity {
         if (!linkConnected) return "";
         boolean routed = audioRouteOut();
         boolean override = prefs.getBoolean("speaker_override", false);
-        if (override && !routed) return "Shut-Up: ON · speaker LOUD";
-        boolean willSpeak = prefs.getBoolean("autospeak_main", true)
-                && (routed || override);
+        int m = speechMode();
+        if (m == MODE_PHRASES) return "Mode: Phrases · chat silent";
+        if (m == MODE_SHUTUP) return "Mode: Shut up · summons only";
+        if (override && !routed) return "Speaker override · replies will speak";
+        boolean willSpeak = routed || override;
         return "Route: " + routeLabel(routed)
                 + (willSpeak ? " · replies will speak" : " · replies stay silent");
     }
@@ -1522,7 +1596,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable core;
         boolean routed = audioRouteOut();
         boolean override = prefs.getBoolean("speaker_override", false);
-        boolean autospeak = prefs.getBoolean("autospeak_main", true);
+        int speechModeNow = speechMode();
         String transientNow = "";
         if (!transientStatus.isEmpty()
                 && System.currentTimeMillis() - transientSetMs < 8000) {
@@ -1534,9 +1608,12 @@ public class MainActivity extends Activity {
         // line 2 reserved-but-empty.
         String line1;
         String line2 = "";
-        if (!autospeak) {
+        if (speechModeNow == MODE_PHRASES) {
             line1 = "Connected · " + routeLabel(routed) + " route";
-            line2 = "Autospeak is off — replies stay silent";
+            line2 = "Chat silent — phrases will speak";
+        } else if (speechModeNow == MODE_SHUTUP) {
+            line1 = "Connected · " + routeLabel(routed) + " route";
+            line2 = "Silent — only a summons knocks";
         } else if (routed || override) {
             line1 = "Connected · " + routeLabel(routed) + " route";
             line2 = override && !routed
@@ -1632,26 +1709,211 @@ public class MainActivity extends Activity {
         boolean on = !prefs.getBoolean("speaker_override", false);
         prefs.edit().putBoolean("speaker_override", on).apply();
         refreshSpeakerOverrideButton();
-        // v1.69 (Stuart): Shut-Up INTERRUPTS — going quiet stops
+        // v1.69 (Stuart), kept: turning the override OFF stops
         // speaker playback mid-queue instead of letting it run
         // out. Routed playback (earbuds/car) isn't governed by
-        // Shut-Up and is left alone.
-        if (!on && !audioRouteOut()) interruptSpeech();
+        // the speaker gate and is left alone. Engine stop only —
+        // the silence latch belongs to "shut up" proper.
+        if (!on && !audioRouteOut()) stopSpeechEngines();
         log("Speaker override " + (on
-                ? "ON — replies read aloud on the phone speaker even with"
-                    + " no headphones/car route (e.g. home alone)."
-                : "OFF — replies need a Bluetooth/wired route again."));
+                ? "ON — in Firehose, replies read aloud on the phone speaker"
+                    + " even with no headphones/car route (e.g. home alone)."
+                : "OFF — in Firehose, replies need a Bluetooth/wired route again."));
         // Spec §6 retest hook: the widget must reflect the toggle.
         WalkieWidget.setRouteLine(this, widgetRouteLine());
     }
 
-    /** Stop current TTS playback and drop the queued sentences.
+    /** Stop all live speech engines (local TTS, server-MP3 player,
+     *  the widget Repeat service) and drop queued sentences.
      *  SpeechState/SpeechFocus settle through the interrupted
      *  utterance's onStop callback (watchdogs backstop). */
-    void interruptSpeech() {
+    void stopSpeechEngines() {
         try { if (localTts != null) localTts.stop(); } catch (Exception ignored) {}
+        try {
+            if (player != null) { player.stop(); player.release(); player = null; SpeechState.stop(); }
+        } catch (Exception ignored) {}
+        try { stopService(new Intent(this, SpeakService.class)); } catch (Exception ignored) {}
         pendingSpeech.setLength(0);
-        log("Shut-Up: speech interrupted.");
+    }
+
+    /** "Shut up" proper (v1.72 fix): stop current speech AND latch
+     *  silence, so queued sentences and still-streaming chunks of
+     *  the current reply cannot start her talking again — the old
+     *  stop only killed the utterance playing at that instant.
+     *  The latch clears when Stuart sends a new note/message or
+     *  switches the mode to Firehose. */
+    void interruptSpeech() {
+        SpeechState.setMuted(true);
+        stopSpeechEngines();
+        log("Shut up — speech stopped and latched silent until your next note.");
+    }
+
+    // ---------- v1.72 phrase bank: triggers, markers, UI ----------
+
+    private static final java.util.regex.Pattern WALKIE_MARKER =
+            java.util.regex.Pattern.compile(
+                    "\\[\\[walkie:(phrase|say|sfx)=([^\\]]+)\\]\\]");
+
+    /** A phrase/say marker makes the whole reply a control
+     *  message: fire the phrase, never read the reply out.
+     *  Returns true when a marker was present (reply consumed). */
+    boolean handlePhraseMarker(String text) {
+        if (text == null) return false;
+        java.util.regex.Matcher m = WALKIE_MARKER.matcher(text);
+        boolean consumed = false;
+        while (m.find()) {
+            String kind = m.group(1);
+            String arg = m.group(2) == null ? "" : m.group(2).trim();
+            if ("phrase".equals(kind)) {
+                consumed = true;
+                String trigger = arg;
+                String subject = "";
+                int bar = arg.indexOf('|');
+                if (bar >= 0) {
+                    trigger = arg.substring(0, bar).trim();
+                    subject = arg.substring(bar + 1).trim();
+                }
+                firePhrase(trigger, subject, false);
+            } else if ("say".equals(kind)) {
+                consumed = true;
+                speakPhraseText(arg, false, "say");
+            }
+        }
+        return consumed;
+    }
+
+    /** Strip Habitica sfx markers from chat text, playing their
+     *  sounds as they go (the XP line itself stays TEXT — in
+     *  Firehose it may still be read as a normal reply; the chime
+     *  rides along, per the consolidated design). */
+    String stripSfxMarkers(String text) {
+        if (text == null || !text.contains("[[walkie:sfx=")) return text;
+        java.util.regex.Matcher m = WALKIE_MARKER.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            if ("sfx".equals(m.group(1))) {
+                String trig = PhraseBank.normalize(m.group(2));
+                PhraseBank.Entry e = PhraseBank.find(this, trig);
+                if (e != null && !e.sfx.isEmpty()) {
+                    if (speechMode() != MODE_SHUTUP) {
+                        PhraseSounds.play(this, e.sfx);
+                        log("Habitica sound: " + e.sfx + " (" + trig + ").");
+                    } else {
+                        log("Habitica sound held — Shut up mode.");
+                    }
+                } else {
+                    log("Unknown sfx trigger: " + trig);
+                }
+                m.appendReplacement(out, "");
+            }
+        }
+        m.appendTail(out);
+        return out.toString().replaceAll("\\s+", " ").trim();
+    }
+
+    /** Fire a bank phrase by trigger. Mode rules: Firehose and
+     *  Phrases speak all phrases; Shut up speaks ONLY pierce
+     *  entries (the summons). The silence latch blocks non-pierce
+     *  phrases. Phrases speak on any route — they are deliberate
+     *  attention calls for the phone-set-down scenario. */
+    void firePhrase(String trigger, String subject, boolean testTap) {
+        PhraseBank.Entry e = PhraseBank.find(this, trigger);
+        if (e == null) {
+            log("Phrase trigger not in the bank: " + trigger);
+            return;
+        }
+        if (!e.sfx.isEmpty()) PhraseSounds.play(this, e.sfx);
+        if (e.text == null || e.text.isEmpty()) {
+            log("Phrase '" + e.trigger + "' is sound-only — played.");
+            return;
+        }
+        String speak = PhraseBank.compose(e, subject);
+        speakPhraseText(speak, e.pierce || testTap,
+                "phrase '" + e.trigger + "'");
+    }
+
+    void speakPhraseText(final String speak, boolean pierce, String what) {
+        if (speak == null || speak.trim().isEmpty()) return;
+        if (!pierce) {
+            if (speechMode() == MODE_SHUTUP) {
+                log("Phrase held — Shut up mode (" + what + ").");
+                return;
+            }
+            if (SpeechState.isMuted()) {
+                log("Phrase held — silenced (" + what + ").");
+                return;
+            }
+        }
+        log("Speaking " + what + ": \"" + speak + "\"");
+        ui.post(new Runnable() {
+            @Override public void run() {
+                speakWithMode(speak, true, mainProfile(), true, true);
+            }
+        });
+    }
+
+    /** Console PHRASE BANK card: one row per entry (tap = test-
+     *  speak it, a deliberate local tap) + Add phrase, which
+     *  writes to the runtime store — no rebuild (Stuart 00:19). */
+    void refreshPhraseUi() {
+        if (phraseBox == null) return;
+        phraseBox.removeAllViews();
+        Row addRow = makeRow("Add phrase", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { showAddPhraseDialog(); }
+        });
+        addRow.state.setText("+ ›");
+        phraseBox.addView(addRow.box);
+        for (final PhraseBank.Entry e : PhraseBank.load(this)) {
+            String label = e.trigger.replace('_', ' ');
+            Row r = makeRow(label, new android.view.View.OnClickListener() {
+                @Override public void onClick(android.view.View v) {
+                    log("Phrase test: " + e.trigger);
+                    if (!e.sfx.isEmpty()) PhraseSounds.play(MainActivity.this, e.sfx);
+                    if (e.text != null && !e.text.isEmpty()) {
+                        speakPhraseText(e.text, true, "phrase test '" + e.trigger + "'");
+                    }
+                }
+            });
+            String state = e.text != null && !e.text.isEmpty()
+                    ? e.text : "(" + e.sfx + ")";
+            if (state.length() > 22) state = state.substring(0, 22) + "…";
+            r.state.setText(state);
+            r.state.setTextSize(13);
+            phraseBox.addView(r.box);
+        }
+    }
+
+    void showAddPhraseDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        final EditText trig = new EditText(this);
+        trig.setHint("trigger (e.g. heads_up)");
+        trig.setSingleLine(true);
+        box.addView(trig);
+        final EditText txt = new EditText(this);
+        txt.setHint("spoken text (e.g. Heads up.)");
+        txt.setSingleLine(true);
+        box.addView(txt);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Add phrase")
+                .setView(box)
+                .setPositiveButton("Add", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        String t = trig.getText().toString().trim();
+                        String x = txt.getText().toString().trim();
+                        if (t.isEmpty() || x.isEmpty()) {
+                            log("Add phrase cancelled — trigger and text are both needed.");
+                            return;
+                        }
+                        PhraseBank.put(MainActivity.this, t, x);
+                        refreshPhraseUi();
+                        log("Phrase bank: '" + PhraseBank.normalize(t)
+                                + "' saved — no rebuild needed.");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     // ---------- BT Signal merge: Voice Mode notification ----------
@@ -2102,11 +2364,23 @@ public class MainActivity extends Activity {
         }
     }
 
-    void handleExternalReply(final String messageId, final String text) {
+    void handleExternalReply(final String messageId, String text) {
+        // v1.72: walkie markers are control messages, handled in
+        // EVERY mode before any chat-speech gate. A phrase/say
+        // marker consumes the reply; an sfx marker is stripped
+        // (its sound plays) and the rest continues as chat text.
+        if (handlePhraseMarker(text)) return;
+        text = stripSfxMarkers(text);
+        if (text.trim().isEmpty()) return;
         final String toSpeak = spokenSuffix(messageId, text);
         if (toSpeak.trim().isEmpty()) return; // duplicate completion, nothing new
-        if (!prefs.getBoolean("autospeak_main", true)) {
-            log("Main-chat reply received — autospeak is OFF, not speaking it.");
+        if (speechMode() != MODE_FIREHOSE) {
+            log("Main-chat reply received — speech mode is " + modeName(speechMode())
+                    + ", not speaking it.");
+            return;
+        }
+        if (SpeechState.isMuted()) {
+            log("Main-chat reply received — silenced (shut up), not speaking it.");
             return;
         }
         // v1.52/v1.53: compute what is still owed past the live
@@ -2151,12 +2425,21 @@ public class MainActivity extends Activity {
     }
 
     /** A reply from a side chat: same gates, that chat's own voice. */
-    void handleSideReply(final String sessionId, final String messageId, final String text) {
+    void handleSideReply(final String sessionId, final String messageId, String text) {
         noteSideSession(sessionId, "");
+        // v1.72: markers first, in every mode (see handleExternalReply).
+        if (handlePhraseMarker(text)) return;
+        text = stripSfxMarkers(text);
+        if (text.trim().isEmpty()) return;
         final String toSpeak = spokenSuffix(messageId, text);
         if (toSpeak.trim().isEmpty()) return;
-        if (!prefs.getBoolean("autospeak_main", true)) {
-            log("Side reply received — autospeak is OFF, not speaking it.");
+        if (speechMode() != MODE_FIREHOSE) {
+            log("Side reply received — speech mode is " + modeName(speechMode())
+                    + ", not speaking it.");
+            return;
+        }
+        if (SpeechState.isMuted()) {
+            log("Side reply received — silenced (shut up), not speaking it.");
             return;
         }
         if (!chatEnabled(sessionId)) {
@@ -2396,6 +2679,9 @@ public class MainActivity extends Activity {
         ui.post(new Runnable() {
             @Override public void run() {
                 if (text == null || text.trim().isEmpty()) return;
+                // v1.72 safety gate: chat speech is Firehose-only
+                // and never speaks through the silence latch.
+                if (!chatSpeechAllowed()) return;
                 String toSpeak = text.length() > 3000
                         ? text.substring(0, 3000) + " …the rest is in main chat." : text;
                 // v1.48: speak sentence by sentence, not one utterance:
@@ -2460,6 +2746,7 @@ public class MainActivity extends Activity {
         log("Chat → Muse: " + text);
         new Thread(new Runnable() {
             @Override public void run() {
+                SpeechState.clearSilence();
                 String result = linkClient.sendChat(text);
                 log("Chat POST result: " + result);
             }
@@ -2613,6 +2900,15 @@ public class MainActivity extends Activity {
     }
 
     void startRecording(boolean holdMode) {
+        // v1.72 (the "shut up" fix): pressing to talk while Alli
+        // is speaking stops her FIRST and latches silence — before,
+        // the mic-drop gate ate the words spoken over her (a spoken
+        // "shut up" never arrived anywhere) and queued/streaming
+        // speech resumed over the recording.
+        if (SpeechState.speaking) {
+            interruptSpeech();
+            log("Recording start — Alli's speech stopped so you can talk over her.");
+        }
         try {
             int rate = 16000;
             int minBuf = android.media.AudioRecord.getMinBufferSize(rate,
@@ -2746,6 +3042,7 @@ public class MainActivity extends Activity {
             return;
         }
         setStatus("Sent — waiting for Alli…");
+        SpeechState.clearSilence();
         final String modality = prefs.getString("voice_modality", "text");
         log("Posting this note with output_modality=" + modality
                 + ("text".equals(modality) ? " (experiment)" : " (original)"));
@@ -3008,6 +3305,10 @@ public class MainActivity extends Activity {
                 if (chunk != null) currentReplyText.append(chunk).append(' ');
                 lastReplyText = currentReplyText.toString().trim();
                 persistLastReply();
+                // v1.72: bound-turn chunks are chat speech too —
+                // outside Firehose (or while silenced) the reply
+                // is kept as text/Repeat material, not spoken.
+                if (!chatSpeechAllowed()) return;
                 speakWithMode(chunk, flush);
             }
         });
@@ -3073,7 +3374,16 @@ public class MainActivity extends Activity {
     }
 
     void speakWithMode(String text, boolean flush, ChatProfile profile, boolean firstOfSet) {
+        speakWithMode(text, flush, profile, firstOfSet, false);
+    }
+
+    /** force=true is the PHRASE path only (firePhrase has already
+     *  applied the mode + latch rules for this utterance). Every
+     *  other caller is chat speech and stops at the silence latch. */
+    void speakWithMode(String text, boolean flush, ChatProfile profile, boolean firstOfSet,
+            boolean force) {
         if (text == null || text.trim().isEmpty()) return;
+        if (!force && SpeechState.isMuted()) return;
         // Speak-time only: strip markdown so TTS engines get clean
         // prose. Stored/displayed reply text keeps its formatting.
         text = SpeechText.clean(text);

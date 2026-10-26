@@ -46,5 +46,8 @@ $BT/apksigner verify --verbose build/walkietalkie.apk | head -4
 # collide with the previous version on his phone. Uppercase .APK
 # is still required (his phone mishandles lowercase .apk).
 VER=$(grep -o 'android:versionName="[^"]*"' AndroidManifest.xml | sed 's/.*="//;s/"//')
-cp build/walkietalkie.apk ~/workspace/goals/alli-walkie-talkie-app/files/walkietalkie-v$VER.APK
-echo "BUILT: ~/workspace/goals/alli-walkie-talkie-app/files/walkietalkie-v$VER.APK"
+# Stuart (2026-10-25): no extra dots in the FILENAME — version dots
+# become dashes (the manifest versionName keeps its dots).
+VERDASH=$(echo "$VER" | tr '.' '-')
+cp build/walkietalkie.apk ~/workspace/goals/alli-walkie-talkie-app/files/walkietalkie-v$VERDASH.APK
+echo "BUILT: ~/workspace/goals/alli-walkie-talkie-app/files/walkietalkie-v$VERDASH.APK"

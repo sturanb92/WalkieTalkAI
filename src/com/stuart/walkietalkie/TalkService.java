@@ -115,6 +115,14 @@ public class TalkService extends Service {
 
     private boolean startRecording() {
         try {
+            // v1.72: starting a recording while Alli speaks stops
+            // her FIRST (the "shut up" fix) — otherwise the mic-drop
+            // gate eats the words, "shut up" included, and queued
+            // speech resumes over the recording.
+            if (SpeechState.speaking) {
+                SpeechState.requestSilence();
+                LogStore.appendLine("Widget record start silenced Alli's speech.");
+            }
             int rate = 16000;
             int minBuf = AudioRecord.getMinBufferSize(rate,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
