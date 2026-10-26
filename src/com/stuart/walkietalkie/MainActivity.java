@@ -1752,7 +1752,7 @@ public class MainActivity extends Activity {
 
     private static final java.util.regex.Pattern WALKIE_MARKER =
             java.util.regex.Pattern.compile(
-                    "\\[\\[walkie:(phrase|say|sfx)=([^\\]]+)\\]\\]");
+                    "\\[\\[walkie:(phrase|say|sfx|bank_add|bank_remove)=([^\\]]+)\\]\\]");
 
     /** A phrase/say marker makes the whole reply a control
      *  message: fire the phrase, never read the reply out.
@@ -1808,6 +1808,62 @@ public class MainActivity extends Activity {
             }
         }
         m.appendTail(out);
+        return out.toString().replaceAll("\\s+", " ").trim();
+    }
+
+    /** Bank-write markers (v1.73): Alli edits the phrase bank
+     *  over the link, no rebuild —
+     *  [[walkie:bank_add=<trigger>|<text>]] upserts an entry,
+     *  [[walkie:bank_remove=<trigger>]] deletes one. Unlike
+     *  phrase/say these do NOT consume the reply: the marker is
+     *  stripped and the rest of the reply stays normal chat (an
+     *  edit usually rides along with telling Stuart about it).
+     *  Adds go through PhraseBank.put — never pierce entries;
+     *  pierce stays Stuart's design call. */
+    String applyBankMarkers(String text) {
+        if (text == null || !text.contains("[[walkie:bank_")) return text;
+        java.util.regex.Matcher m = WALKIE_MARKER.matcher(text);
+        StringBuffer out = new StringBuffer();
+        boolean changed = false;
+        while (m.find()) {
+            String kind = m.group(1);
+            if (!"bank_add".equals(kind) && !"bank_remove".equals(kind)) continue;
+            String arg = m.group(2) == null ? "" : m.group(2).trim();
+            if ("bank_add".equals(kind)) {
+                int bar = arg.indexOf('|');
+                String trig = bar >= 0 ? arg.substring(0, bar) : arg;
+                String body = bar >= 0 ? arg.substring(bar + 1).trim() : "";
+                String norm = PhraseBank.normalize(trig);
+                if (norm.isEmpty() || body.isEmpty()) {
+                    log("Bank add ignored — needs trigger|text.");
+                } else {
+                    PhraseBank.put(this, norm, body);
+                    changed = true;
+                    log("Phrase bank: '" + norm
+                            + "' saved via link marker — no rebuild needed.");
+                }
+            } else {
+                String norm = PhraseBank.normalize(arg);
+                int r = PhraseBank.remove(this, arg);
+                if (r > 0) {
+                    changed = true;
+                    log("Phrase bank: '" + norm
+                            + "' removed via link marker.");
+                } else if (r < 0) {
+                    log("Phrase bank: '" + norm
+                            + "' is a system entry — removal refused.");
+                } else {
+                    log("Phrase bank: no entry '" + norm + "' to remove.");
+                }
+            }
+            m.appendReplacement(out, "");
+        }
+        m.appendTail(out);
+        if (changed) {
+            ui.post(new Runnable() {
+                @Override public void run() { refreshPhraseUi(); }
+            });
+        }
         return out.toString().replaceAll("\\s+", " ").trim();
     }
 
@@ -2369,6 +2425,8 @@ public class MainActivity extends Activity {
         // EVERY mode before any chat-speech gate. A phrase/say
         // marker consumes the reply; an sfx marker is stripped
         // (its sound plays) and the rest continues as chat text.
+        // v1.73: bank-write markers apply + strip first of all.
+        text = applyBankMarkers(text);
         if (handlePhraseMarker(text)) return;
         text = stripSfxMarkers(text);
         if (text.trim().isEmpty()) return;
@@ -2428,6 +2486,8 @@ public class MainActivity extends Activity {
     void handleSideReply(final String sessionId, final String messageId, String text) {
         noteSideSession(sessionId, "");
         // v1.72: markers first, in every mode (see handleExternalReply).
+        // v1.73: bank-write markers apply + strip first of all.
+        text = applyBankMarkers(text);
         if (handlePhraseMarker(text)) return;
         text = stripSfxMarkers(text);
         if (text.trim().isEmpty()) return;

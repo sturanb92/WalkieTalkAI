@@ -21,8 +21,13 @@ import java.util.List;
  *   [[walkie:say=<text>]]                  speak arbitrary text
  *   [[walkie:sfx=habitica_score]]         soft chime, no speech
  *   [[walkie:sfx=habitica_level_up]]      flourish, no speech
+ *   [[walkie:bank_add=<trigger>|<text>]]  add/replace an entry (v1.73)
+ *   [[walkie:bank_remove=<trigger>]]      remove an entry (v1.73)
  * A reply carrying a phrase/say marker is a control message: the
- * app speaks the phrase and does NOT read the reply out.
+ * app speaks the phrase and does NOT read the reply out. Bank
+ * markers are different: they edit the bank silently, are stripped,
+ * and the rest of the reply stays normal chat. Bank adds are never
+ * pierce entries — pierce stays Stuart's design call.
  *
  * sfx is Habitica-bound ONLY (Stuart: exactly two sounds, never
  * reused elsewhere): "chime" rides a Habitica score, "flourish"
@@ -136,6 +141,31 @@ final class PhraseBank {
         }
         all.add(new Entry(t, text.trim(), SFX_NONE, false));
         save(ctx, all);
+    }
+
+    /**
+     * Remove an entry at runtime (v1.73, for the bank_remove link
+     * marker). Returns 1 when an entry was removed, 0 when no such
+     * entry exists, -1 when removal was REFUSED: the summons and
+     * the two Habitica sound bindings are system entries — deleting
+     * them would break settled design, not just edit data.
+     */
+    static synchronized int remove(Context ctx, String trigger) {
+        String t = normalize(trigger);
+        if (t.isEmpty()) return 0;
+        if (t.equals("hey_stuart") || t.equals("habitica_score")
+                || t.equals("habitica_level_up")) return -1;
+        List<Entry> all = load(ctx);
+        boolean changed = false;
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (all.get(i).trigger.equals(t)) {
+                all.remove(i);
+                changed = true;
+            }
+        }
+        if (!changed) return 0;
+        save(ctx, all);
+        return 1;
     }
 
     /**
