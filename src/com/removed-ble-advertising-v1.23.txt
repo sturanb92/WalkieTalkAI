@@ -1,0 +1,127 @@
+Removed from MainActivity.java in v1.23 (2026-10-23): BLE advertising
+(hasBtPerms, startAdvertising, advCallback). Kept in case a from-scratch
+re-pairing ever needs the discovery test again. The advertiseButton
+creation block, advertiser/adapter/savedAdapterName fields, the
+Advertise*/ParcelUuid/BluetoothLeAdvertiser imports, and the manifest
+BLUETOOTH_ADVERTISE permission were removed in the same change.
+
+    // ---------- BLE discovery test ----------
+
+    boolean hasBtPerms() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                    && checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
+    }
+
+    void startAdvertising(int mode) {
+        advMode = mode;
+        if (!hasBtPerms()) {
+            requestPermissions(new String[]{
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.BLUETOOTH_ADVERTISE}, 42);
+            log("Asked for Bluetooth permissions — grant them, then tap again.");
+            return;
+        }
+        BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
+        adapter = bm.getAdapter();
+        if (adapter == null || !adapter.isEnabled()) {
+            log("Bluetooth is off — turn it on and try again.");
+            return;
+        }
+        advertiser = adapter.getBluetoothLeAdvertiser();
+        if (advertiser == null) {
+            log("This phone can't act as a BLE peripheral (advertiser unavailable).");
+            return;
+        }
+
+        // Present the gadget identity. Adapter name carries the BLE name.
+        // The TRUE original name is captured once: if the current name is
+        // already our gadget name (left over from an earlier test), fall
+        // back to the phone's usual name instead of "restoring" the gadget.
+        savedAdapterName = prefs.getString("orig_bt_name", null);
+        String currentName = adapter.getName();
+        if (savedAdapterName == null) {
+            savedAdapterName = (currentName != null && !currentName.startsWith("MuseGadget"))
+                    ? currentName : "Stuart's Z Flip6";
+            prefs.edit().putString("orig_bt_name", savedAdapterName).apply();
+        }
+        boolean renamed = adapter.setName(bleName);
+        log("Adapter renamed to " + bleName + ": " + renamed
+                + " (original name on file: " + savedAdapterName + ", restored when the test stops)");
+
+        // GATT server with the pairing service so a connecting app can talk.
+        try {
+            gattServer = bm.openGattServer(this, gattCallback);
+            BluetoothGattService svc = new BluetoothGattService(SERVICE_UUID,
+                    BluetoothGattService.SERVICE_TYPE_PRIMARY);
+            BluetoothGattCharacteristic rx = new BluetoothGattCharacteristic(RX_UUID,
+                    BluetoothGattCharacteristic.PROPERTY_WRITE
+                            | BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE,
+                    BluetoothGattCharacteristic.PERMISSION_WRITE);
+            BluetoothGattCharacteristic tx = new BluetoothGattCharacteristic(TX_UUID,
+                    BluetoothGattCharacteristic.PROPERTY_NOTIFY
+                            | BluetoothGattCharacteristic.PROPERTY_READ,
+                    BluetoothGattCharacteristic.PERMISSION_READ);
+            tx.addDescriptor(new BluetoothGattDescriptor(CCC_UUID,
+                    BluetoothGattDescriptor.PERMISSION_READ | BluetoothGattDescriptor.PERMISSION_WRITE));
+            txCharacteristic = tx;
+            svc.addCharacteristic(rx);
+            svc.addCharacteristic(tx);
+            gattServer.addService(svc);
+            log("GATT pairing service registered.");
+        } catch (Exception e) {
+            log("GATT server failed: " + e.getMessage());
+        }
+
+        AdvertiseSettings settings = new AdvertiseSettings.Builder()
+                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+                .setConnectable(true)
+                .setTimeout(ADV_TIMEOUT_MS)
+                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
+                .build();
+        // Mirrors the Linux SDK advertisement: pairing service UUID +
+        // manufacturer data (company 0xFFFF, byte 0 = "unpaired") in the
+        // primary packet; the device name rides in the scan response,
+        // because name + 128-bit UUID + flag exceed the 31-byte legacy limit.
+        AdvertiseData.Builder adv = new AdvertiseData.Builder()
+                .setIncludeTxPowerLevel(false)
+                .addManufacturerData(0xFFFF, new byte[]{0});
+        if (advMode == 1) adv.addServiceUuid(new ParcelUuid(SERVICE_UUID));
+        AdvertiseData scanResponse = new AdvertiseData.Builder()
+                .setIncludeDeviceName(true)
+                .build();
+        log("Starting advertising (service UUID + unpaired flag in primary packet, name in scan response)");
+        advertiser.startAdvertising(settings, adv.build(), scanResponse, advCallback);
+    }
+
+    final AdvertiseCallback advCallback = new AdvertiseCallback() {
+        @Override
+        public void onStartSuccess(AdvertiseSettings settingsInEffect) {
+            advertising = true;
+            ui.post(new Runnable() {
+                @Override public void run() { advertiseButton.setText("Stop BLE discovery test"); }
+            });
+            log("ADVERTISING as " + bleName + " for 3 minutes.");
+            log("Now: on the S24 FE, open Muse > Settings > Devices > Add Device and look for " + bleName + ".");
+            log("NOTE: the list may show TWO entries with this name — ours plus a Samsung system advertisement sharing the phone's name. Tap ONE entry at a time and watch this log: OUR entry triggers CONNECTED + Write lines here. Ignore 'Smart Tag2' connections; that's a passing Samsung tag, not Muse.");
+            ui.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (advertising) {
+                        log("Discovery window over (3 min).");
+                        stopAdvertising();
+                    }
+                }
+            }, ADV_TIMEOUT_MS + 500);
+        }
+
+        @Override
+        public void onStartFailure(int errorCode) {
+            String[] names = {"", "DATA_TOO_LARGE", "TOO_MANY_ADVERTISERS", "ALREADY_STARTED",
+                    "INTERNAL_ERROR", "FEATURE_UNSUPPORTED"};
+            String n = errorCode >= 1 && errorCode < names.length ? names[errorCode] : "unknown";
+            log("Advertising FAILED, code " + errorCode + " (" + n + ")");
+        }
+    };
+

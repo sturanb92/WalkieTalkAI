@@ -1,0 +1,134 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.stuart.walkietalkie"
+    android:versionCode="82"
+    android:versionName="1.71">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Android 11+ package visibility: without this declaration the
+         app cannot enumerate or bind other TTS engines (SherpaTTS,
+         Samsung) — only the default-role engine (Google) was visible. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+    <application
+        android:name=".WalkieApp"
+        android:label="Alli Walkie-Talkie"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="false">
+
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service android:name=".LinkKeepAliveService" android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <!-- BT Signal merge (v1.9): headphone monitor + Voice Mode signal -->
+        <service android:name=".MonitorService" android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Home-screen widget (v1.9) -->
+        <receiver android:name=".WalkieWidget" android:exported="true"
+            android:label="Alli Walkie-Talkie">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+
+        <receiver android:name=".RepeatReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.stuart.walkietalkie.REPEAT_LAST" />
+            </intent-filter>
+        </receiver>
+
+        <service android:name=".SpeakService" android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Widget Token check (v1.43) -->
+        <receiver android:name=".TokenCheckReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.stuart.walkietalkie.TOKEN_CHECK" />
+            </intent-filter>
+        </receiver>
+
+        <service android:name=".TokenCheckService" android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Widget direct Talk (v1.10) -->
+        <receiver android:name=".WidgetTalkReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.stuart.walkietalkie.WIDGET_TALK" />
+            </intent-filter>
+        </receiver>
+
+        <service android:name=".TalkService" android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Global volume-key control (v1.11), user-enabled -->
+        <service android:name=".WalkieKeyService" android:exported="true"
+            android:label="Alli Walkie-Talkie keys"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_keys" />
+        </service>
+
+        <!-- Default digital assistant eligibility (v1.9) -->
+        <service android:name=".AssistantService" android:exported="true"
+            android:label="Alli Walkie-Talkie"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction" />
+        </service>
+
+        <service android:name=".AssistantSessionService" android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <service android:name=".AssistantRecognitionService" android:exported="true"
+            android:permission="android.permission.BIND_RECOGNITION_SERVICE">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
+        <provider android:name=".LogProvider"
+            android:authorities="com.stuart.walkietalkie.logprovider"
+            android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>

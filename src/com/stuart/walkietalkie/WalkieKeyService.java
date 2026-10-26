@@ -1,0 +1,140 @@
+package com.stuart.walkietalkie;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.KeyEvent;
+import android.view.accessibility.AccessibilityEvent;
+
+/**
+ * Optional global volume-key control (v1.11), enabled by Stuart in
+ * Settings -> Accessibility -> Installed apps. While enabled:
+ *   Vol Down = talk (tap toggles recording, hold is walkie mode,
+ *              press while recording stops and sends on release)
+ *   Vol Up   = repeat Alli's last reply
+ * Both keys are consumed, so they do not change the volume while the
+ * service is on — except during phone calls, where the keys pass
+ * through untouched for in-call volume. Disabling the service in
+ * Accessibility settings restores normal volume keys instantly.
+ */
+public class WalkieKeyService extends AccessibilityService {
+    private static final long HOLD_MS = 300L;
+
+    private Handler handler;
+    private boolean volDownHeld = false;
+    private boolean stopOnUp = false;
+    private boolean startedByHold = false;
+
+    private final Runnable holdCheck = new Runnable() {
+        @Override public void run() {
+            if (volDownHeld && !TalkService.isRecording()) {
+                startedByHold = true;
+                toggleTalk();
+            }
+        }
+    };
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        handler = new Handler(Looper.getMainLooper());
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        // Key filtering only; window events are not used.
+    }
+
+    @Override
+    public void onInterrupt() {
+        // Nothing to interrupt.
+    }
+
+    @Override
+    protected boolean onKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (code != KeyEvent.KEYCODE_VOLUME_DOWN && code != KeyEvent.KEYCODE_VOLUME_UP) {
+            return false;
+        }
+        if (inCall()) {
+            return false;
+        }
+        int action = event.getAction();
+        if (code == KeyEvent.KEYCODE_VOLUME_UP) {
+            if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                startSpeakService();
+            }
+            return true;
+        }
+        // Volume Down: mirror the in-app Talk gestures.
+        if (action == KeyEvent.ACTION_DOWN) {
+            if (event.getRepeatCount() == 0) {
+                volDownHeld = true;
+                if (TalkService.isRecording()) {
+                    stopOnUp = true;
+                } else if (handler != null) {
+                    handler.postDelayed(holdCheck, HOLD_MS);
+                }
+            }
+            return true;
+        }
+        if (action == KeyEvent.ACTION_UP) {
+            volDownHeld = false;
+            if (handler != null) handler.removeCallbacks(holdCheck);
+            if (stopOnUp) {
+                stopOnUp = false;
+                toggleTalk();
+            } else if (startedByHold) {
+                startedByHold = false;
+                toggleTalk();
+            } else if (!TalkService.isRecording()) {
+                // Quick tap from idle: toggle recording on.
+                toggleTalk();
+            }
+            return true;
+        }
+        return true;
+    }
+
+    private boolean inCall() {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return false;
+            int mode = am.getMode();
+            return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void toggleTalk() {
+        Intent svc = new Intent(this, TalkService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(svc);
+            } else {
+                startService(svc);
+            }
+        } catch (Exception e) {
+            // If the platform blocks the start, the widget and the
+            // in-app button remain available.
+        }
+    }
+
+    private void startSpeakService() {
+        Intent svc = new Intent(this, SpeakService.class);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(svc);
+            } else {
+                startService(svc);
+            }
+        } catch (Exception e) {
+            // Same fallback reasoning as toggleTalk.
+        }
+    }
+}
