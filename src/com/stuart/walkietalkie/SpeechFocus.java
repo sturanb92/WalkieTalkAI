@@ -77,11 +77,25 @@ public class SpeechFocus {
      * remain, the normal 5 s tail release applies. Callers hold the
      * class lock.
      */
+    // v1.94: a spoken SET (one reply, however many sentence
+    // utterances) holds focus across its inter-sentence gaps. The
+    // 5 s tail used to start whenever the in-flight set emptied —
+    // which happens between sentences of a live-streamed reply —
+    // so the route cooled mid-reply and the next sentence's head
+    // re-paid the wake. While a set is open, emptying the queue
+    // arms a longer SET_TAIL release instead; a new utterance
+    // inside the tail cancels it via rearmTimers as usual.
+    private static boolean setOpen = false;
+    private static final long SET_TAIL_MS = 20000;
+
     private static void rearmTimers() {
         HANDLER.removeCallbacks(RELEASE);
         HANDLER.removeCallbacks(WATCHDOG);
         if (!LIVE.isEmpty()) {
             HANDLER.postDelayed(WATCHDOG, WATCHDOG_MS);
+        } else if (setOpen) {
+            setOpen = false;
+            HANDLER.postDelayed(RELEASE, SET_TAIL_MS);
         } else {
             HANDLER.postDelayed(RELEASE, 5000);
         }
@@ -89,8 +103,16 @@ public class SpeechFocus {
 
     /** v1.50: an utterance was successfully queued to the engine. */
     public static synchronized void utteranceQueued(String id, boolean flush) {
+        utteranceQueued(id, flush, false);
+    }
+
+    /** v1.94: setStart marks the first utterance of a spoken set —
+     *  the set then holds focus across its sentence gaps (above). */
+    public static synchronized void utteranceQueued(String id, boolean flush,
+            boolean setStart) {
         if (id == null) return;
         if (flush) LIVE.clear();
+        if (setStart) setOpen = true;
         LIVE.add(id);
         rearmTimers();
     }
@@ -104,6 +126,7 @@ public class SpeechFocus {
     private static synchronized void watchdogRelease() {
         if (!held && LIVE.isEmpty()) return;
         LIVE.clear();
+        setOpen = false;
         LogStore.appendLine("SpeechFocus: watchdog release"
                 + " (utterance completion never arrived)");
         // v1.52: the same missing completion strands the shared

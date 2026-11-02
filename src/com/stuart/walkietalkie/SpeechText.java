@@ -30,6 +30,12 @@ public class SpeechText {
         s = stripEmoji(s);
         // Newlines become spaces; collapse runs of whitespace.
         s = s.replaceAll("\\s+", " ").trim();
+        // v1.96 (Stuart): the bound engine parks on a colon — a
+        // clause-break pause far longer than a comma's. Soften
+        // ": " to ", " in SPEECH text only (display text never
+        // passes through here); colons with no following space
+        // ("17:45") are untouched.
+        s = s.replace(": ", ", ");
         return s;
     }
 
@@ -46,11 +52,19 @@ public class SpeechText {
      * Separate utterances queue back-to-back with short gaps instead,
      * and each sentence gets its own warmth/sacrifice check.
      */
+    /** v1.97: an utterance that ends a paragraph absorbs the next
+     *  one while it stays under this cap, so a paragraph break
+     *  doesn't pay a fresh synthesis startup when the text either
+     *  side of the break is short. LinkClient's live drain mirrors
+     *  the same cap — keep the two in sync. */
+    static final int PARAGRAPH_MERGE_CAP = 160;
+
     public static java.util.List<String> splitSentences(String text) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (text == null) return out;
         String t = text;
         java.util.List<String> raw = new java.util.ArrayList<>();
+        java.util.List<Boolean> rawPara = new java.util.ArrayList<>();
         int i = 0;
         while (true) {
             int end = -1;
@@ -65,24 +79,68 @@ public class SpeechText {
             }
             if (end < 0) break;
             String chunk = t.substring(i, end + 1).trim();
-            if (!chunk.isEmpty()) raw.add(chunk);
+            if (!chunk.isEmpty()) {
+                raw.add(chunk);
+                // Paragraph-final: the break itself was a newline,
+                // or a newline follows in the gap before more text.
+                boolean para = t.charAt(end) == '\n';
+                if (!para) {
+                    int g = end + 1;
+                    while (g < t.length() && t.charAt(g) == ' ') g++;
+                    para = g < t.length() && t.charAt(g) == '\n';
+                }
+                rawPara.add(para);
+            }
             int next = end + 1;
             while (next < t.length() && t.charAt(next) == ' ') next++;
             i = next;
         }
         String tail = t.substring(Math.min(i, t.length())).trim();
-        if (!tail.isEmpty()) raw.add(tail);
+        if (!tail.isEmpty()) { raw.add(tail); rawPara.add(false); }
+        // Merge pass 1 (v1.48): fragments under 8 chars join
+        // forward; an emitted utterance keeps the paragraph flag
+        // of its LAST fragment.
+        java.util.List<Boolean> outPara = new java.util.ArrayList<>();
         StringBuilder cur = new StringBuilder();
-        for (String s : raw) {
+        boolean curPara = false;
+        for (int k = 0; k < raw.size(); k++) {
             if (cur.length() > 0) cur.append(' ');
-            cur.append(s);
+            cur.append(raw.get(k));
+            curPara = rawPara.get(k);
             if (cur.length() >= 8) {
                 out.add(cur.toString());
+                outPara.add(curPara);
                 cur.setLength(0);
             }
         }
-        if (cur.length() > 0) out.add(cur.toString());
-        return out;
+        if (cur.length() > 0) { out.add(cur.toString()); outPara.add(curPara); }
+        // Merge pass 2 (v1.97): a paragraph-final utterance
+        // absorbs the next utterance while under the cap — the
+        // paragraph join then happens inside one synthesis
+        // instead of paying a fresh startup at the break.
+        return absorbParagraphs(out, outPara);
+    }
+
+    /** The paragraph absorb pass, shared by splitSentences and
+     *  LinkClient's drain (v1.98: the drain's FINAL pass needs it
+     *  too — short replies are held whole under the 350-char
+     *  marker rule and cut entirely in the final drain, where the
+     *  v1.97 hold could never join them). An utterance flagged
+     *  paragraph-final absorbs the next while under the cap. */
+    public static java.util.List<String> absorbParagraphs(
+            java.util.List<String> chunks, java.util.List<Boolean> paraFlags) {
+        java.util.List<String> merged = new java.util.ArrayList<>();
+        for (int k = 0; k < chunks.size(); k++) {
+            String u = chunks.get(k);
+            boolean para = paraFlags.get(k);
+            while (para && u.length() < PARAGRAPH_MERGE_CAP && k + 1 < chunks.size()) {
+                k++;
+                u = u + " " + chunks.get(k);
+                para = paraFlags.get(k);
+            }
+            merged.add(u);
+        }
+        return merged;
     }
 
     /**
@@ -138,7 +196,22 @@ public class SpeechText {
                         return "voice=" + v.getName() + " (set " + r + ")";
                     }
                 }
-                return "chosen voice not exposed by engine: " + chosenName;
+                // v1.99: a pinned voice the bound engine doesn't
+                // expose (engine changed, voice pack removed) must
+                // fall back to the engine's default OUT LOUD in the
+                // log — never silently keep whatever voice a previous
+                // chat left on the shared instance.
+                android.speech.tts.Voice fb = engine.getDefaultVoice();
+                if (fb != null) {
+                    try { engine.setLanguage(fb.getLocale()); }
+                    catch (Exception e) { /* fallback still applies */ }
+                    int r = engine.setVoice(fb);
+                    return "chosen voice not exposed by engine: " + chosenName
+                            + " — fell back to default voice=" + fb.getName()
+                            + " (set " + r + ")";
+                }
+                return "chosen voice not exposed by engine: " + chosenName
+                        + " — and the engine reports no default voice";
             }
             android.speech.tts.Voice def = engine.getDefaultVoice();
             if (def != null) {
@@ -149,6 +222,49 @@ public class SpeechText {
         } catch (Exception e) {
             return "voice unavailable: " + e.getMessage();
         }
+    }
+
+    /**
+     * v1.99: display family for a voice name, or "" when the name
+     * carries no known family. Marmalade names its voices
+     * "<family>-direct-<ver>:<speaker>" (kokoro-direct-v1_0:af_sarah);
+     * other engines' names pass through unfamilied.
+     */
+    public static String voiceFamily(String name) {
+        if (name == null) return "";
+        int colon = name.indexOf(':');
+        if (colon <= 0) return "";
+        String head = name.substring(0, colon);
+        if (head.startsWith("kokoro")) return "Kokoro";
+        if (head.startsWith("pocket")) return "Pocket";
+        if (head.startsWith("kitten")) return "Kitten";
+        return "";
+    }
+
+    /**
+     * v1.99: the human label for a voice name — "af_sarah" becomes
+     * "Sarah", "am_echo" becomes "Echo", Kitten's plain "Bella" stays
+     * "Bella". Names outside the Marmalade pattern are returned
+     * unchanged, so Google/Samsung catalogs are never mangled.
+     */
+    public static String prettyVoice(String name) {
+        if (name == null) return "";
+        if (voiceFamily(name).isEmpty()) return name;
+        String tail = name.substring(name.indexOf(':') + 1);
+        // Strip the two-letter speaker code (af_/am_/bf_/bm_/…).
+        if (tail.length() > 3 && tail.charAt(2) == '_'
+                && Character.isLetter(tail.charAt(0))
+                && Character.isLetter(tail.charAt(1))) {
+            tail = tail.substring(3);
+        }
+        if (tail.isEmpty()) return name;
+        return Character.toUpperCase(tail.charAt(0)) + tail.substring(1);
+    }
+
+    /** v1.99: sort key that groups a picker list by family, then name. */
+    public static String voiceSortKey(String name) {
+        String fam = voiceFamily(name);
+        return (fam.isEmpty() ? "zzz" : fam) + "|" + prettyVoice(name);
     }
 
     /** Name + locale of every voice the engine exposes. */

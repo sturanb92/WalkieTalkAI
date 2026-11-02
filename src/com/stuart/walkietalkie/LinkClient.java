@@ -53,6 +53,15 @@ final class LinkClient {
          *  were already spoken, so the autospeak completion can finish
          *  the reply instead of gating or repeating it (v1.52). */
         void onLiveReplyPartial(String messageId, int spokenChars);
+        /** v1.75: a bound (conversational-path) reply completed. The
+         *  app runs the walkie marker pass over the full text and
+         *  returns null when a phrase/say marker consumed the reply
+         *  (nothing further speaks for it), otherwise the text to
+         *  continue with (bank/sfx markers stripped). */
+        String onBoundReply(String messageId, String replyText);
+        /** v1.75: a marker was detected mid-stream in a reply that
+         *  had already spoken chunks — stop in-flight chunk speech. */
+        void onSpeakInterrupt();
         /** A reply from a SIDE chat, delivered on that session's scoped
          *  subscription (v1.30 per-chat voices). Fires on each segment
          *  completion with the fullest text so far, like onExternalReply. */
@@ -149,6 +158,14 @@ final class LinkClient {
         int chunksSpoken = 0;
         boolean textReplaced = false;
         boolean speechStarted = false;
+        // v1.97: a paragraph-final chunk held back so the next
+        // chunk can join it in one utterance (see drainSentences).
+        String heldChunk = null;
+        // v1.75: marker gating on the conversational path — a
+        // complete marker in the accumulated text holds the reply
+        // as a control message (no live drains).
+        boolean markerHeld = false;
+        boolean markerInterruptFired = false;
         // External replies only: the last cumulative text handed to
         // autospeak. A multi-segment reply (text on both sides of a
         // tool call, one message id) completes more than once; each
@@ -156,6 +173,13 @@ final class LinkClient {
         // speaks only the new suffix. Null until the first completion.
         String lastFiredText = null;
     }
+    // v1.75: the walkie marker grammar (same pattern as
+    // MainActivity.WALKIE_MARKER — keep the two in sync). The
+    // conversational path scans accumulated reply text for it
+    // while streaming; the app resolves markers at completion.
+    private static final java.util.regex.Pattern WALKIE_MARKER =
+            java.util.regex.Pattern.compile(
+                    "\\[\\[walkie:(phrase|say|sfx|bank_add|bank_remove)=([^\\]]+)\\]\\]");
     private final Map<String, ReplyState> replies = new HashMap<>();
     // Replies that arrive on the stream but are NOT bound to a walkie turn
     // (e.g. answers to messages typed in the main Muse app) — autospeak source.
@@ -972,7 +996,31 @@ final class LinkClient {
                     if (!delta.isEmpty() && !reply.done) {
                         reply.text.append(delta);
                         if ("text".equals(openTurnModality)) {
-                            speakChunks = drainSentences(reply, false);
+                            // v1.75: marker gating. A reply carrying
+                            // a walkie marker is a control message,
+                            // not conversation — never drain it live.
+                            // Short replies are also held whole until
+                            // they pass 350 chars or complete, so a
+                            // marker riding at the end is seen BEFORE
+                            // anything speaks (the 2026-10-26 failed
+                            // live test: the markers arrived on THIS
+                            // path, bound via session, and were read
+                            // aloud as ordinary text).
+                            if (!reply.markerHeld
+                                    && WALKIE_MARKER.matcher(reply.text).find()) {
+                                reply.markerHeld = true;
+                                events.log("Walkie marker detected in reply "
+                                        + messageId + " — holding it as a"
+                                        + " control message.");
+                                if ((reply.chunksSpoken > 0 || reply.speechStarted)
+                                        && !reply.markerInterruptFired) {
+                                    reply.markerInterruptFired = true;
+                                    events.onSpeakInterrupt();
+                                }
+                            }
+                            if (!reply.markerHeld && reply.text.length() >= 350) {
+                                speakChunks = drainSentences(reply, false);
+                            }
                         }
                     }
                 }
@@ -1026,7 +1074,16 @@ final class LinkClient {
                 synchronized (reply) { text = reply.text.toString(); }
                 final String ftext = text;
                 events.log("Reply received (" + text.length() + " chars): " + truncate(text, 300));
-                if (text.isEmpty()) {
+                // v1.75: the marker pass runs on bound replies too —
+                // main-chat replies bind via session, so this IS the
+                // main-chat route for markers. null = a phrase/say
+                // marker consumed the reply: nothing further speaks
+                // for it (no local drain, no server-TTS fetch).
+                final String processed = text.isEmpty()
+                        ? text : events.onBoundReply(mid, ftext);
+                if (processed == null) {
+                    events.log("Reply consumed by a walkie marker — not spoken as chat.");
+                } else if (text.isEmpty()) {
                     events.log("⚠ Reply finished with NO text — nothing to speak."
                             + " If the task errored, the failure is on the Muse side; check main chat.");
                 } else if ("text".equals(openTurnModality)) {
@@ -1036,7 +1093,17 @@ final class LinkClient {
                     // only arrived with the done event).
                     List<String> rest = null;
                     synchronized (reply) {
-                        if (!reply.textReplaced || reply.spokenUpTo == 0) {
+                        if (reply.chunksSpoken == 0 && !processed.equals(ftext)) {
+                            // Nothing spoke live and markers were
+                            // stripped at completion: drain the
+                            // STRIPPED text, never the raw markers.
+                            reply.text.setLength(0);
+                            reply.text.append(processed);
+                            reply.spokenUpTo = 0;
+                            reply.textReplaced = false;
+                        }
+                        if ((!reply.textReplaced || reply.spokenUpTo == 0)
+                                && !(reply.markerHeld && reply.chunksSpoken > 0)) {
                             rest = drainSentences(reply, true);
                         }
                     }
@@ -1059,7 +1126,7 @@ final class LinkClient {
                         events.onLiveReplyPartial(mid, spoken);
                     }
                     new Thread(new Runnable() {
-                        @Override public void run() { streamTts(mid, ftext); }
+                        @Override public void run() { streamTts(mid, processed); }
                     }, "tts-fetch").start();
                 }
             }
@@ -1171,8 +1238,14 @@ final class LinkClient {
      * the final drain, which also emits the unterminated tail. Caller holds the
      * reply lock (or accepts the small race — drains run on the reader thread).
      */
+    // v1.97: mirror of SpeechText.PARAGRAPH_MERGE_CAP — keep in sync.
+    private static final int PARAGRAPH_MERGE_CAP = 160;
+
     private List<String> drainSentences(ReplyState reply, boolean finalDrain) {
         List<String> out = new ArrayList<>();
+        // v1.98: paragraph flag per emitted chunk, for the
+        // absorb pass at the end of the drain.
+        List<Boolean> outPara = new ArrayList<>();
         String t = reply.text.toString();
         int i = reply.spokenUpTo;
         while (true) {
@@ -1188,19 +1261,55 @@ final class LinkClient {
             }
             if (end < 0) break;
             String chunk = t.substring(i, end + 1).trim();
-            if (chunk.length() < 8 && !finalDrain) break; // let it merge with what follows
+            if (chunk.length() < 8 && !finalDrain && reply.heldChunk == null) break; // let it merge with what follows
+            // Paragraph-final: the break was a newline, or a
+            // newline follows in the gap before more text.
+            boolean para = t.charAt(end) == '\n';
+            if (!para) {
+                int g = end + 1;
+                while (g < t.length() && t.charAt(g) == ' ') g++;
+                para = g < t.length() && t.charAt(g) == '\n';
+            }
             int next = end + 1;
             while (next < t.length() && t.charAt(next) == ' ') next++;
-            if (!chunk.isEmpty()) out.add(chunk);
+            if (!chunk.isEmpty()) {
+                if (reply.heldChunk != null) {
+                    chunk = reply.heldChunk + " " + chunk;
+                    reply.heldChunk = null;
+                }
+                // v1.97: hold a short paragraph-final chunk so
+                // the next chunk joins it in ONE utterance — the
+                // paragraph break then costs no fresh synthesis
+                // startup. The final drain always flushes it.
+                if (para && chunk.length() < PARAGRAPH_MERGE_CAP && !finalDrain) {
+                    reply.heldChunk = chunk;
+                } else {
+                    out.add(chunk);
+                    outPara.add(para);
+                }
+            }
             i = next;
         }
         if (finalDrain) {
             String tail = t.substring(Math.min(i, t.length())).trim();
             if (!tail.isEmpty()) {
-                out.add(tail);
+                out.add(reply.heldChunk != null
+                        ? reply.heldChunk + " " + tail : tail);
+                outPara.add(false);
+                reply.heldChunk = null;
                 i = t.length();
+            } else if (reply.heldChunk != null) {
+                out.add(reply.heldChunk);
+                outPara.add(false);
+                reply.heldChunk = null;
             }
         }
+        // v1.98: the absorb pass — in the final drain this is the
+        // ONLY merge (the v1.97 hold joins chunks across calls,
+        // but a short reply is cut entirely here). In a mid-reply
+        // drain it is inert: paragraph-final chunks under the cap
+        // are held, never emitted, so nothing here can absorb.
+        if (out.size() > 1) out = SpeechText.absorbParagraphs(out, outPara);
         reply.spokenUpTo = i;
         reply.chunksSpoken += out.size();
         return out;
@@ -1348,6 +1457,93 @@ final class LinkClient {
             return "HTTP " + ack.status + " — " + truncate(ack.body, 400);
         } catch (Exception e) {
             return "sendChat failed: " + e.getMessage();
+        }
+    }
+
+    /** v1.76 PROBE: post a user message addressed to a SPECIFIC
+     *  session — the /chat/subscribe body already speaks
+     *  session_id; the send body never has. Observe-only: the ack
+     *  is logged in full and turn state is NOT touched, so where
+     *  any reply binds (scoped side stream / external / bound) is
+     *  the data. Phase 0 of the chat-section design brief. */
+    String probeSendToSession(final String sessionId, final String message) {
+        if (!registered || transport == null) return "not registered";
+        try {
+            JSONObject bodyObj = new JSONObject();
+            bodyObj.put("message", message);
+            bodyObj.put("output_modality", "text");
+            bodyObj.put("device_id", nodeId);
+            bodyObj.put("session_id", sessionId);
+            ChatAck ack = postChatStream(bodyObj);
+            if (ack.error != null) return ack.error;
+            String ackSession = "";
+            try {
+                ackSession = new JSONObject(ack.body).optString("session_id");
+            } catch (Exception ignored) {}
+            events.log("PROBE: send addressed to session " + shortId(sessionId)
+                    + " — HTTP " + ack.status + ", ack session "
+                    + (ackSession.isEmpty() ? "(none)" : shortId(ackSession))
+                    + (ackSession.equals(sessionId)
+                            ? " — TARGET ACCEPTED."
+                            : " — server used its own session."));
+            return "HTTP " + ack.status + " — " + truncate(ack.body, 400);
+        } catch (Exception e) {
+            return "probe failed: " + e.getMessage();
+        }
+    }
+
+    /** v1.77 (chat section): post a text message INTO a chosen
+     *  thread — the probe's session_id send, promoted to a real
+     *  send. Turn state is NOT touched: the reply arrives on that
+     *  thread's scoped stream and is handled as a side reply. */
+    String sendChatToSession(final String sessionId, final String message) {
+        if (!registered || transport == null) return "not registered";
+        try {
+            JSONObject bodyObj = new JSONObject();
+            bodyObj.put("message", message);
+            bodyObj.put("output_modality", "text");
+            bodyObj.put("device_id", nodeId);
+            bodyObj.put("session_id", sessionId);
+            ChatAck ack = postChatStream(bodyObj);
+            if (ack.error != null) return ack.error;
+            events.log("Thread send → session " + shortId(sessionId)
+                    + ": HTTP " + ack.status);
+            return "HTTP " + ack.status + " — " + truncate(ack.body, 400);
+        } catch (Exception e) {
+            return "sendChatToSession failed: " + e.getMessage();
+        }
+    }
+
+    /** v1.77 (chat section): post a WAV voice note INTO a chosen
+     *  thread. Modality pinned to "text" (the platform catch-22);
+     *  the reply arrives on the thread's scoped stream. Turn state
+     *  is NOT touched. */
+    String sendVoiceToSession(final byte[] wavBytes, final String sessionId) {
+        if (!registered || transport == null) return "not registered";
+        if (wavBytes == null || wavBytes.length == 0 || wavBytes.length > 2 * 1024 * 1024) {
+            return "voice note must be 1 byte – 2 MiB of WAV";
+        }
+        try {
+            JSONObject item = new JSONObject();
+            item.put("type", "file");
+            item.put("mime_type", "audio/wav");
+            item.put("filename", "voice_note.wav");
+            item.put("data_base64", Base64.encodeToString(wavBytes, Base64.NO_WRAP));
+            JSONArray items = new JSONArray();
+            items.put(item);
+            JSONObject bodyObj = new JSONObject();
+            bodyObj.put("message", "");
+            bodyObj.put("device_id", nodeId);
+            bodyObj.put("items", items);
+            bodyObj.put("output_modality", "text");
+            bodyObj.put("session_id", sessionId);
+            ChatAck ack = postChatStream(bodyObj);
+            if (ack.error != null) return ack.error;
+            events.log("Thread voice → session " + shortId(sessionId)
+                    + ": HTTP " + ack.status);
+            return "HTTP " + ack.status + " — " + truncate(ack.body, 300);
+        } catch (Exception e) {
+            return "sendVoiceToSession failed: " + e.getMessage();
         }
     }
 

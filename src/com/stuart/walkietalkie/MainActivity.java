@@ -112,6 +112,79 @@ public class MainActivity extends Activity {
     Row rowPlayNote;
     Row rowHwKeys;
     Row rowShareLog;
+    Row rowProbeThread;
+    // v1.77 chat section: threads panel, per-thread transcripts,
+    // session-targeted sends, per-thread speech mode.
+    static final String HOME_THREAD = "__home__";
+    android.widget.Button threadsButton;
+    /** v1.86: threadsShown now means a thread DETAIL is open on
+     *  the surface (the list lives in the drawer). */
+    boolean threadsShown = false;
+    // v1.86 (Palette, Stuart-approved): the thread list is a
+    // left SIDE DRAWER over the intact presence surface.
+    android.widget.FrameLayout windowRoot;
+    android.view.View drawerRoot;
+    android.view.View drawerScrim;
+    LinearLayout drawerPanel;
+    android.view.View threadDot;
+    // v1.88 (Palette): the drawer's Home strip mirrors the live
+    // presence word + its state colour (captured in
+    // refreshPresence); updated in place while the drawer is up.
+    TextView homeStateView;
+    String presenceWord = "OFFLINE";
+    int presenceWordColor = 0xFF9AA3B5;
+    boolean drawerOpen = false;
+    int drawerWidthPx = 0;
+    LinearLayout threadsCard;
+    android.view.View appTitleView;
+    android.view.View appChipRow;
+    TextView threadsCardHeader;
+    TextView threadFootHint;
+    // v1.90: the thread Talk button as a field — refreshPresence
+    // dresses it for the recording state.
+    android.widget.Button threadTalkBtn;
+    android.graphics.drawable.Drawable talkBtnIdleBg;
+    android.graphics.drawable.Drawable talkBtnRecBg;
+    boolean threadTalkRecShown = false;
+    // v1.90: jump-to-new — the transcript scroll as a field, the
+    // oldest fresh block of the current render, and its pill.
+    android.widget.ScrollView transcriptScroll;
+    android.view.View firstNewBlock;
+    TextView jumpNewPill;
+    // v1.91: short-screen compaction state (Palette's cover
+    // ruling) + the state word's resting size, in px.
+    boolean shortScreen = false;
+    /** v1.93: the WINDOW is short (a cover screen), as opposed
+     * to shortScreen's flex-zone measure — the zone test misfires
+     * with a thread open because the flexing threads card gets
+     * subtracted as if it were fixed, so the thread-detail
+     * survival rules key on this instead. */
+    boolean shortWindow = false;
+    float wordPxDefault = 0f;
+    static final String THREAD_FOOTER = "On-device transcript — what this app sent"
+            + " and heard, not a synced history.";
+    /** v1.80: tap-a-message timestamps — since v1.89 each
+     *  transcript entry is its own view carrying its ts, so no
+     *  offset map is needed. */
+    LinearLayout transcriptBox;
+    /** The seen-watermark captured when a thread was opened;
+     *  Alli entries newer than it render with a NEW tag until
+     *  the on-screen timeout advances the stored watermark. */
+    long threadRenderSeenTs;
+    Runnable threadSeenTimer;
+    LinearLayout threadsListBox;
+    LinearLayout threadDetailBox;
+    TextView threadTitleView;
+    // (v1.89: the transcript's single TextView became
+    // transcriptBox, one view per entry — see the fields above.)
+    android.widget.EditText threadInput;
+    LinearLayout threadHeadRow;
+    TextView threadModeText;
+    String currentThread = null;
+    String recordTargetSession = null;
+    final java.util.Map<String, org.json.JSONArray> transcripts =
+            new java.util.HashMap<>();
+    boolean transcriptsLoaded = false;
     Row rowLog;
     Row rowSetupToggle;
     Row rowSaveToken;
@@ -119,6 +192,12 @@ public class MainActivity extends Activity {
     Row rowRepair;
     Row rowReset;
     android.view.View cardVoicesView;
+    // v1.95: console group registry — collapsible card bodies,
+    // their header state views, and the card→body map.
+    final java.util.ArrayList<LinearLayout> groupBodies = new java.util.ArrayList<>();
+    final java.util.ArrayList<TextView> groupStates = new java.util.ArrayList<>();
+    final java.util.IdentityHashMap<LinearLayout, LinearLayout> groupBodyOf =
+            new java.util.IdentityHashMap<>();
     volatile boolean linkWanted = false;
     volatile boolean destroyed = false;
     volatile int reconnectAttempts = 0;
@@ -209,6 +288,17 @@ public class MainActivity extends Activity {
     // v1.50: unique utterance IDs so SpeechFocus can track which
     // queued utterances are still in flight (see SpeechFocus).
     private int utteranceSeq = 0;
+    // v2.00: spoken self-introduction tracking (Echo's assessed
+    // design, Stuart's go 2026-11-01). An intro ("Alli here",
+    // "Echo here") fires at a reply read-out's set start when the
+    // speaking session differs from the last spoken one, or after
+    // >= 5 min with no speech; the same chat continuing back-to-
+    // back stays silent. Phrase/SFX speech never reaches the
+    // decision (the phrase path is force=true and exempt).
+    private final Object introLock = new Object();
+    private String lastSpokenSession = null;
+    private volatile long lastSpeechEndMs = 0;
+    private static final long INTRO_SILENCE_MS = 5 * 60 * 1000L;
     android.speech.tts.TextToSpeech voiceProbe;
     android.speech.tts.TextToSpeech engineProbe;
     volatile boolean localTtsReady = false;
@@ -237,6 +327,23 @@ public class MainActivity extends Activity {
         // stuck on the broken voice mode with no way back).
         if (!"text".equals(prefs.getString("voice_modality", "text"))) {
             prefs.edit().putString("voice_modality", "text").apply();
+        }
+        // v1.99 seed (Echo-confirmed, seed-IF-UNSET only): Stuart's
+        // standing casting is main/Alli = Sarah on Marmalade/Kokoro.
+        // Fill the main engine+voice ONLY when neither key exists —
+        // an explicit choice (including an explicit "System default")
+        // always wins, and the flag makes the seed one-time.
+        if (!prefs.getBoolean("v199_seed_done", false)) {
+            android.content.SharedPreferences.Editor seedEd =
+                    prefs.edit().putBoolean("v199_seed_done", true);
+            if (!prefs.contains("tts_engine") && !prefs.contains("voice_name")) {
+                try {
+                    getPackageManager().getPackageInfo("app.marmalade.tts", 0);
+                    seedEd.putString("tts_engine", "app.marmalade.tts");
+                    seedEd.putString("voice_name", "kokoro-direct-v1_0:af_sarah");
+                } catch (Exception notInstalled) { /* no seed without the engine */ }
+            }
+            seedEd.apply();
         }
         // v1.72 migration: the old autospeak toggle maps onto the
         // speech mode once — autospeak ON was Firehose; OFF (Stuart's
@@ -285,6 +392,7 @@ public class MainActivity extends Activity {
         title.setTextColor(0xFFEDE7F6);
         if (fontDisplay != null) title.setTypeface(fontDisplay);
         root.addView(title);
+        appTitleView = title;
 
         // v1.66: setup lives in its own SETUP card (Stuart's
         // exception: one-time needs stay) — rows, not buttons.
@@ -545,6 +653,14 @@ public class MainActivity extends Activity {
         });
         root.addView(rowShareLog.box);
 
+        // v1.76: thread-send probe (chat-section Phase 0). Lands
+        // in DIAGNOSTICS via the reparent pass's else branch.
+        rowProbeThread = makeRow("Probe: send to a thread", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { showThreadProbePicker(); }
+        });
+        rowProbeThread.state.setText("Test");
+        root.addView(rowProbeThread.box);
+
         // v1.66: "Share redacted report" REMOVED — dead since
         // share-as-file became the standing rule (Palette agreed).
 
@@ -773,20 +889,20 @@ public class MainActivity extends Activity {
         // cards instead of one flat column. Cards are created in
         // settingsBox first; the reparent pass routes each control
         // to its card (order within a card follows build order).
-        LinearLayout cardConn = makeCard("CONNECTION");
-        LinearLayout cardSpeech = makeCard("SPEECH");
-        LinearLayout cardVoices = makeCard("PER-CHAT VOICES");
+        LinearLayout cardConn = makeGroupCard("CONNECTION");
+        LinearLayout cardSpeech = makeGroupCard("SPEECH");
+        LinearLayout cardVoices = makeGroupCard("PER-CHAT VOICES");
         cardVoicesView = cardVoices;
-        LinearLayout cardTalk = makeCard("TALK & SEND");
-        LinearLayout cardDiag = makeCard("DIAGNOSTICS");
-        LinearLayout cardSetup = makeCard("SETUP");
+        LinearLayout cardTalk = makeGroupCard("TALK & SEND");
+        LinearLayout cardDiag = makeGroupCard("DIAGNOSTICS");
+        LinearLayout cardSetup = makeGroupCard("SETUP");
         // v1.72: PHRASE BANK card — the bank is data (PhraseBank);
         // rows test-speak entries, and Add phrase writes a new
         // entry to the runtime store without a rebuild.
-        LinearLayout cardPhrases = makeCard("PHRASE BANK");
+        LinearLayout cardPhrases = makeGroupCard("PHRASE BANK");
         phraseBox = new LinearLayout(this);
         phraseBox.setOrientation(LinearLayout.VERTICAL);
-        cardPhrases.addView(phraseBox);
+        groupAdd(cardPhrases, phraseBox);
         settingsBox.addView(cardConn);
         settingsBox.addView(cardSpeech);
         settingsBox.addView(cardPhrases);
@@ -812,19 +928,24 @@ public class MainActivity extends Activity {
                 trayBox.addView(child);
             } else if (child == rowConnect.box || child == rowAutoConnect.box
                     || child == rowBtSignal.box) {
-                cardConn.addView(child);
+                groupAdd(cardConn, child);
             } else if (child == rowAutospeak.box || child == rowEngine.box
                     || child == rowVoice.box || child == rowShutUp.box) {
-                cardSpeech.addView(child);
+                groupAdd(cardSpeech, child);
             } else if (child == chatField || child == rowSend.box
                     || child == rowPlayNote.box || child == rowHwKeys.box) {
-                cardTalk.addView(child);
+                groupAdd(cardTalk, child);
             } else if (child == sideChatsBox) {
-                cardVoices.addView(child);
-            } else if (child == rowSetupToggle.box || child == setupBox) {
-                cardSetup.addView(child);
+                groupAdd(cardVoices, child);
+            } else if (child == rowSetupToggle.box) {
+                // v1.95: the SETUP group's header is the toggle
+                // now — the old Setup & info row is not attached.
+            } else if (child == setupBox) {
+                // The group body gates it now, not the old toggle.
+                setupBox.setVisibility(android.view.View.VISIBLE);
+                groupAdd(cardSetup, child);
             } else {
-                cardDiag.addView(child);
+                groupAdd(cardDiag, child);
             }
         }
         // v1.57 (Amendment B1): the title owns row 1 alone; the
@@ -842,6 +963,7 @@ public class MainActivity extends Activity {
         // Insert directly under the title row — the presence
         // block and strips were added to mainRoot earlier.
         mainRoot.addView(chipRow, 1);
+        appChipRow = chipRow;
         styleChip(keyStateButton);
         styleChip(volumeButton);
         // Cog chip: the same pill the text chips wear, with the
@@ -870,6 +992,42 @@ public class MainActivity extends Activity {
         chipLp2.setMargins(dp(6), 0, 0, 0);
         volumeButton.setLayoutParams(chipLp2);
         chipRow.addView(volumeButton);
+        // v1.77: THREADS chip — same quiet pill as the others,
+        // immediately left of the cog.
+        threadsButton = new android.widget.Button(this);
+        // Palette (v1.78): the chip row speaks caps — THREADS.
+        threadsButton.setText("THREADS");
+        styleChip(threadsButton);
+        threadsButton.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { toggleThreads(); }
+        });
+        LinearLayout.LayoutParams chipLpT = new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        chipLpT.setMargins(dp(6), 0, 0, 0);
+        threadsButton.setMinimumHeight(dp(28));
+        // v1.86 (Palette): unseen replies while the drawer is
+        // closed = one violet dot on the chip. A dot, not a
+        // count — glanceable, no arithmetic.
+        android.widget.FrameLayout threadsChipWrap =
+                new android.widget.FrameLayout(this);
+        threadsButton.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        threadsChipWrap.addView(threadsButton);
+        threadDot = new android.view.View(this);
+        android.graphics.drawable.GradientDrawable dotBg =
+                new android.graphics.drawable.GradientDrawable();
+        dotBg.setColor(0xFFA78BFA);
+        dotBg.setCornerRadius(dp(99));
+        threadDot.setBackground(dotBg);
+        android.widget.FrameLayout.LayoutParams dotLp =
+                new android.widget.FrameLayout.LayoutParams(dp(8), dp(8));
+        dotLp.gravity = android.view.Gravity.TOP | android.view.Gravity.RIGHT;
+        dotLp.setMargins(0, dp(3), dp(5), 0);
+        threadDot.setLayoutParams(dotLp);
+        threadDot.setVisibility(android.view.View.GONE);
+        threadsChipWrap.addView(threadDot);
+        threadsChipWrap.setLayoutParams(chipLpT);
+        chipRow.addView(threadsChipWrap);
         LinearLayout.LayoutParams chipLp3 = new LinearLayout.LayoutParams(
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         chipLp3.setMargins(dp(6), 0, 0, 0);
@@ -897,6 +1055,316 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         mainRoot.addView(talkHint);
         mainRoot.addView(settingsScroll);
+
+        // v1.77: the THREADS card — thread list + thread view,
+        // built once, toggled by the Threads chip. The list and
+        // detail swap inside the one card.
+        threadsCard = makeCard("THREADS");
+        threadsCard.setVisibility(android.view.View.GONE);
+        threadsCardHeader = (TextView) threadsCard.getChildAt(0);
+        // v1.86: the card is the DETAIL container only now — the
+        // list (and its header) lives in the drawer.
+        threadsCardHeader.setVisibility(android.view.View.GONE);
+        // Palette (v1.80): the thread view is reading matter — its
+        // card ground steps DOWN toward the field (~#1D1433) so
+        // contrast comes from both directions.
+        android.graphics.drawable.GradientDrawable threadCardBg =
+                new android.graphics.drawable.GradientDrawable();
+        threadCardBg.setColor(0xFF1D1433);
+        threadCardBg.setCornerRadius(dp(14));
+        threadsCard.setBackground(threadCardBg);
+        threadsListBox = new LinearLayout(this);
+        threadsListBox.setOrientation(LinearLayout.VERTICAL);
+        // v1.86: parented into the drawer's scroll area below,
+        // not the surface card.
+        threadDetailBox = new LinearLayout(this);
+        threadDetailBox.setOrientation(LinearLayout.VERTICAL);
+        threadDetailBox.setVisibility(android.view.View.GONE);
+        // v1.88: the detail fills the card (its transcript is
+        // the flexing zone inside it).
+        threadDetailBox.setLayoutParams(new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, 0, 1f));
+        threadsCard.addView(threadDetailBox);
+        // v1.86 (Palette): the slim row's back affordance OPENS
+        // the drawer — switching threads from inside one is one
+        // gesture, never back-out-then-in.
+        Row backRow = makeRow("‹ Threads", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { openDrawer(); }
+        });
+        // v1.80 (Palette): in a thread, this slim row is the WHOLE
+        // chrome — back on the left, the cog on the right; the app
+        // title, chips and card header hide (applyThreadChrome).
+        LinearLayout slimRow = new LinearLayout(this);
+        slimRow.setOrientation(LinearLayout.HORIZONTAL);
+        slimRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        backRow.box.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f));
+        slimRow.addView(backRow.box);
+        // v1.88 (Palette): the Home pill — a named one-tap exit
+        // from inside any thread, between the Threads strip and
+        // the cog, same height and dress as the cog pill.
+        TextView homePill = new TextView(this);
+        homePill.setText("Home");
+        homePill.setTextSize(13);
+        homePill.setTextColor(0xFFCBBDEE);
+        if (fontTextSemi != null) homePill.setTypeface(fontTextSemi);
+        android.graphics.drawable.GradientDrawable homePillBg =
+                new android.graphics.drawable.GradientDrawable();
+        homePillBg.setColor(0x1AFFFFFF);
+        homePillBg.setStroke(dp(1), 0x66B9A9E8);
+        homePillBg.setCornerRadius(dp(99));
+        homePill.setBackground(homePillBg);
+        homePill.setPadding(dp(12), dp(4), dp(12), dp(4));
+        homePill.setMinimumHeight(dp(28));
+        homePill.setGravity(android.view.Gravity.CENTER);
+        homePill.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                closeThreadDetail();
+            }
+        });
+        LinearLayout.LayoutParams homePillLp = new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        homePillLp.setMargins(dp(6), 0, 0, 0);
+        homePill.setLayoutParams(homePillLp);
+        slimRow.addView(homePill);
+        android.widget.ImageView slimCog = new android.widget.ImageView(this);
+        slimCog.setContentDescription("Settings");
+        android.graphics.drawable.GradientDrawable slimCogBg =
+                new android.graphics.drawable.GradientDrawable();
+        slimCogBg.setColor(0x1AFFFFFF);
+        slimCogBg.setStroke(dp(1), 0x66B9A9E8);
+        slimCogBg.setCornerRadius(dp(99));
+        slimCog.setBackground(slimCogBg);
+        slimCog.setPadding(dp(7), dp(4), dp(7), dp(4));
+        slimCog.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        slimCog.setImageBitmap(renderGlyph("⚙", 15, 0xFFCBBDEE));
+        slimCog.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { toggleSettings(); }
+        });
+        LinearLayout.LayoutParams slimCogLp = new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        slimCogLp.setMargins(dp(6), 0, 0, 0);
+        slimCog.setLayoutParams(slimCogLp);
+        slimCog.setMinimumHeight(dp(28));
+        slimRow.addView(slimCog);
+        threadDetailBox.addView(slimRow);
+        // v1.93 (Stuart, thread focus): the title and the speech
+        // mode share ONE slim line — name left, mode right, and
+        // tapping the mode cycles it as the old full row did.
+        // Two stacked blocks were chrome the transcript needed.
+        threadHeadRow = new LinearLayout(this);
+        threadHeadRow.setOrientation(LinearLayout.HORIZONTAL);
+        threadHeadRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        threadTitleView = new TextView(this);
+        threadTitleView.setTextSize(15);
+        threadTitleView.setTextColor(0xFFEDE7F6);
+        if (fontTextSemi != null) threadTitleView.setTypeface(fontTextSemi);
+        threadTitleView.setPadding(dp(2), dp(8), dp(2), dp(8));
+        threadTitleView.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f));
+        threadHeadRow.addView(threadTitleView);
+        threadModeText = new TextView(this);
+        threadModeText.setTextSize(13);
+        threadModeText.setTextColor(0xFFCBBDEE);
+        if (fontText != null) threadModeText.setTypeface(fontText);
+        threadModeText.setPadding(dp(8), dp(8), dp(2), dp(8));
+        threadModeText.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { cycleThreadMode(); }
+        });
+        threadHeadRow.addView(threadModeText);
+        threadDetailBox.addView(threadHeadRow);
+        // v1.89 (Stuart): the transcript is a column of ENTRY
+        // BLOCKS, one view per message — a fresh (unseen) entry
+        // wears a bright frame around its whole block, not just
+        // the NEW label, and tapping any block still shows its
+        // timestamp in the footer (v1.80). Palette's reading
+        // register (Manrope 500, 16sp, 1.3) lives on each block.
+        transcriptBox = new LinearLayout(this);
+        transcriptBox.setOrientation(LinearLayout.VERTICAL);
+        transcriptBox.setLayoutParams(new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        transcriptScroll = new android.widget.ScrollView(this);
+        transcriptScroll.setClipChildren(true);
+        transcriptScroll.setClipToPadding(true);
+        transcriptScroll.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        transcriptScroll.addView(transcriptBox);
+        transcriptScroll.setOnScrollChangeListener(
+                new android.view.View.OnScrollChangeListener() {
+                    @Override public void onScrollChange(android.view.View v,
+                            int sx, int sy, int osx, int osy) {
+                        updateJumpPill();
+                    }
+                });
+        // v1.90 (Stuart): the transcript wraps in a frame so the
+        // Jump-to-new pill can float over its bottom-right. The
+        // wrap carries the v1.88 flex (the transcript IS the
+        // flexing zone — with adjustResize it takes the space
+        // the keyboard frees when it drops).
+        android.widget.FrameLayout transcriptWrap =
+                new android.widget.FrameLayout(this);
+        transcriptWrap.setLayoutParams(new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, 0, 1f));
+        transcriptWrap.addView(transcriptScroll);
+        jumpNewPill = new TextView(this);
+        jumpNewPill.setText("Jump to new");
+        jumpNewPill.setTextSize(12);
+        jumpNewPill.setTextColor(0xFFF4F0FF);
+        if (fontTextSemi != null) jumpNewPill.setTypeface(fontTextSemi);
+        android.graphics.drawable.GradientDrawable jumpBg =
+                new android.graphics.drawable.GradientDrawable();
+        jumpBg.setColor(0xFF6D28D9);
+        jumpBg.setStroke(dp(1), 0xFFCBBDEE);
+        jumpBg.setCornerRadius(dp(99));
+        jumpNewPill.setBackground(jumpBg);
+        jumpNewPill.setPadding(dp(12), dp(6), dp(12), dp(6));
+        jumpNewPill.setElevation(dp(3));
+        jumpNewPill.setVisibility(android.view.View.GONE);
+        android.widget.FrameLayout.LayoutParams jumpLp =
+                new android.widget.FrameLayout.LayoutParams(
+                        LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        jumpLp.gravity = android.view.Gravity.BOTTOM
+                | android.view.Gravity.RIGHT;
+        jumpLp.setMargins(0, 0, dp(10), dp(10));
+        jumpNewPill.setLayoutParams(jumpLp);
+        jumpNewPill.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                if (firstNewBlock != null && transcriptScroll != null) {
+                    transcriptScroll.smoothScrollTo(0, firstNewBlock.getTop());
+                }
+            }
+        });
+        transcriptWrap.addView(jumpNewPill);
+        threadDetailBox.addView(transcriptWrap);
+        threadInput = new android.widget.EditText(this);
+        threadInput.setHint("Message this thread…");
+        threadInput.setTextSize(14);
+        threadInput.setTextColor(0xFFEDE7F6);
+        threadInput.setHintTextColor(0xFF9AA3B5);
+        if (fontText != null) threadInput.setTypeface(fontText);
+        threadInput.setSingleLine(false);
+        threadInput.setMaxLines(3);
+        // v1.79 (Stuart): Enter SENDS; Alt/Shift+Enter is the
+        // line break (chat convention, not the reverse).
+        threadInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+        threadInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int actionId,
+                    android.view.KeyEvent event) {
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                    sendThreadText();
+                    return true;
+                }
+                return false;
+            }
+        });
+        threadInput.setOnKeyListener(new android.view.View.OnKeyListener() {
+            @Override public boolean onKey(android.view.View v, int keyCode,
+                    android.view.KeyEvent event) {
+                if (keyCode == android.view.KeyEvent.KEYCODE_ENTER
+                        && event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                    if (event.isAltPressed() || event.isShiftPressed()) {
+                        return false; // line break
+                    }
+                    sendThreadText();
+                    return true;
+                }
+                return false;
+            }
+        });
+        threadInput.setPadding(dp(10), dp(8), dp(10), dp(8));
+        android.graphics.drawable.GradientDrawable inputBg =
+                new android.graphics.drawable.GradientDrawable();
+        inputBg.setColor(0xFF241D38);
+        inputBg.setStroke(dp(1), 0xFF6E5CA8);
+        inputBg.setCornerRadius(dp(10));
+        threadInput.setBackground(inputBg);
+        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        inputLp.setMargins(0, dp(8), 0, dp(4));
+        threadInput.setLayoutParams(inputLp);
+        threadDetailBox.addView(threadInput);
+        // v1.93: no Send row — Enter has sent since v1.79; the
+        // row was chrome standing between the transcript and
+        // the Talk button.
+        threadTalkBtn = new android.widget.Button(this);
+        threadTalkBtn.setText("HOLD TO TALK");
+        threadTalkBtn.setTextSize(14);
+        threadTalkBtn.setTextColor(0xFFFFFFFF);
+        if (fontTextSemi != null) threadTalkBtn.setTypeface(fontTextSemi);
+        // Palette (v1.78): every Talk surface is the same object —
+        // the widget hero's gradient + hairline, not a flat fill.
+        android.graphics.drawable.GradientDrawable talkBg =
+                new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                        new int[]{0xFF8B5CF6, 0xFF6D28D9});
+        talkBg.setStroke(dp(1), 0xFFCBBDEE);
+        talkBg.setCornerRadius(dp(12));
+        // v1.85 (Palette, rendering hygiene): a faint cog ghosted
+        // onto the bar's left edge in Stuart's Flip shots — the
+        // bar now stands on a solid underlay and draws ELEVATED
+        // above the card's other content, and the card chain
+        // clips explicitly, so nothing can bleed onto it.
+        android.graphics.drawable.GradientDrawable talkUnder =
+                new android.graphics.drawable.GradientDrawable();
+        talkUnder.setColor(0xFF171126);
+        talkUnder.setCornerRadius(dp(12));
+        talkBtnIdleBg = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{talkUnder, talkBg});
+        threadTalkBtn.setBackground(talkBtnIdleBg);
+        threadTalkBtn.setElevation(dp(2));
+        // v1.90 (Stuart): the RECORDING dress — the presence
+        // reds, swapped in by refreshPresence while recording,
+        // so the thing under his thumb says what it is doing.
+        android.graphics.drawable.GradientDrawable recUnder =
+                new android.graphics.drawable.GradientDrawable();
+        recUnder.setColor(0xFF2A0805);
+        recUnder.setCornerRadius(dp(12));
+        android.graphics.drawable.GradientDrawable recBg =
+                new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                        new int[]{0xFFE5484D, 0xFFB71C1C});
+        recBg.setStroke(dp(1), 0xFFF0A3A3);
+        recBg.setCornerRadius(dp(12));
+        talkBtnRecBg = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{recUnder, recBg});
+        if (threadsCard != null) threadsCard.setClipChildren(true);
+        threadDetailBox.setClipChildren(true);
+        LinearLayout.LayoutParams talkLp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(52));
+        talkLp.setMargins(0, dp(6), 0, dp(2));
+        threadTalkBtn.setLayoutParams(talkLp);
+        threadTalkBtn.setOnTouchListener(new android.view.View.OnTouchListener() {
+            @Override public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    if (!recording) {
+                        startRecording(true);
+                        // v1.90: a tick he can feel — the press
+                        // registers even with his thumb over the
+                        // button and his eyes elsewhere.
+                        buzz(25);
+                    }
+                    return true;
+                }
+                if (e.getAction() == android.view.MotionEvent.ACTION_UP
+                        || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                    if (recording) {
+                        stopRecordingAndSend();
+                        buzz(15);
+                    }
+                    return true;
+                }
+                return false;
+            }
+        });
+        threadDetailBox.addView(threadTalkBtn);
+        threadFootHint = new TextView(this);
+        threadFootHint.setText(THREAD_FOOTER);
+        threadFootHint.setTextSize(11);
+        threadFootHint.setTextColor(0xFF9AA3B5);
+        if (fontText != null) threadFootHint.setTypeface(fontText);
+        threadFootHint.setPadding(dp(2), dp(6), 0, 0);
+        threadDetailBox.addView(threadFootHint);
+        mainRoot.addView(threadsCard);
 
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         int wDp = (int) (dm.widthPixels / dm.density);
@@ -929,7 +1397,113 @@ public class MainActivity extends Activity {
 
         refreshPhraseUi();
         refreshModeUi();
-        setContentView(mainRoot);
+
+        // v1.86 (Palette, Stuart-approved): the SIDE DRAWER.
+        // windowRoot layers over mainRoot: a left-edge swipe
+        // strip, then the drawer (scrim + panel) above all. The
+        // presence surface stays intact underneath — the list
+        // never shares the screen with it again.
+        windowRoot = new android.widget.FrameLayout(this);
+        mainRoot.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        windowRoot.addView(mainRoot);
+        android.util.DisplayMetrics dmW = getResources().getDisplayMetrics();
+        drawerWidthPx = Math.min((int) (dmW.widthPixels * 0.84f), dp(320));
+        android.view.View edgeStrip = new android.view.View(this);
+        android.widget.FrameLayout.LayoutParams edgeLp =
+                new android.widget.FrameLayout.LayoutParams(
+                        dp(16), LayoutParams.MATCH_PARENT);
+        edgeLp.gravity = android.view.Gravity.LEFT;
+        edgeStrip.setLayoutParams(edgeLp);
+        edgeStrip.setOnTouchListener(new android.view.View.OnTouchListener() {
+            private float downX;
+            @Override public boolean onTouch(android.view.View v,
+                    android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    downX = e.getX();
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_MOVE
+                        && e.getX() - downX > dp(48)) {
+                    openDrawer();
+                }
+                return true;
+            }
+        });
+        windowRoot.addView(edgeStrip);
+        drawerRoot = new android.widget.FrameLayout(this);
+        drawerRoot.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        drawerRoot.setVisibility(android.view.View.GONE);
+        drawerScrim = new android.view.View(this);
+        drawerScrim.setBackgroundColor(0x99100918);
+        drawerScrim.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        drawerScrim.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { closeDrawer(); }
+        });
+        ((android.widget.FrameLayout) drawerRoot).addView(drawerScrim);
+        // Panel: content column + the hairline right border.
+        LinearLayout panelRow = new LinearLayout(this);
+        panelRow.setOrientation(LinearLayout.HORIZONTAL);
+        android.graphics.drawable.GradientDrawable panelBg =
+                new android.graphics.drawable.GradientDrawable();
+        panelBg.setColor(0xFF1D1433);
+        panelRow.setBackground(panelBg);
+        android.widget.FrameLayout.LayoutParams panelLp =
+                new android.widget.FrameLayout.LayoutParams(
+                        drawerWidthPx, LayoutParams.MATCH_PARENT);
+        panelLp.gravity = android.view.Gravity.LEFT;
+        panelRow.setLayoutParams(panelLp);
+        LinearLayout panelCol = new LinearLayout(this);
+        panelCol.setOrientation(LinearLayout.VERTICAL);
+        panelCol.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LayoutParams.MATCH_PARENT, 1f));
+        panelCol.setPadding(dp(14), dp(14), dp(10), dp(10));
+        LinearLayout drawerHead = new LinearLayout(this);
+        drawerHead.setOrientation(LinearLayout.HORIZONTAL);
+        drawerHead.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView drawerTitle = new TextView(this);
+        drawerTitle.setText("THREADS");
+        drawerTitle.setTextSize(12);
+        drawerTitle.setLetterSpacing(0.14f);
+        drawerTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        drawerTitle.setTextColor(0xFFD1C4E9);
+        drawerTitle.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f));
+        drawerHead.addView(drawerTitle);
+        // v1.88 (Palette): the header is THREADS alone again —
+        // the v1.87 "Close thread" words are RETIRED. Exits are
+        // the Home strip (drawer) and the Home pill (detail);
+        // a third wording in the header competed with them.
+        panelCol.addView(drawerHead);
+        android.widget.ScrollView drawerScroll =
+                new android.widget.ScrollView(this);
+        drawerScroll.setLayoutParams(new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, 0, 1f));
+        drawerScroll.addView(threadsListBox);
+        panelCol.addView(drawerScroll);
+        panelRow.addView(panelCol);
+        android.view.View panelEdge = new android.view.View(this);
+        panelEdge.setBackgroundColor(0xFF6E5CA8);
+        panelEdge.setLayoutParams(new LinearLayout.LayoutParams(
+                Math.max(1, dp(1)), LayoutParams.MATCH_PARENT));
+        panelRow.addView(panelEdge);
+        drawerPanel = panelRow;
+        drawerPanel.setOnTouchListener(new android.view.View.OnTouchListener() {
+            private float downX;
+            @Override public boolean onTouch(android.view.View v,
+                    android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    downX = e.getRawX();
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_MOVE
+                        && downX - e.getRawX() > dp(48)) {
+                    closeDrawer();
+                }
+                return false;
+            }
+        });
+        ((android.widget.FrameLayout) drawerRoot).addView(drawerPanel);
+        windowRoot.addView(drawerRoot);
+        setContentView(windowRoot);
 
         // v1.54: 1 Hz presence refresh — the state field follows
         // recording / speaking / link / route without every producer
@@ -961,6 +1535,87 @@ public class MainActivity extends Activity {
             log("Auto-connect is ON — connecting the link…");
             connectLink();
         }
+        maybeAssistRecord(getIntent());
+        // v1.91 (Palette's cover-screen ruling): the compaction
+        // threshold measures the FLEX ZONE, not the device — the
+        // height left for the presence block once the visible
+        // fixed siblings (title, chips, tray, talk bar, hint)
+        // take theirs. Under ~268dp there, a meaningful ring
+        // (~120dp minimum + the word + a two-line sentence +
+        // honest gaps) cannot fit, so the surface compacts.
+        if (stateWordView != null) {
+            wordPxDefault = stateWordView.getTextSize();
+        }
+        mainRoot.addOnLayoutChangeListener(
+                new android.view.View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(android.view.View v,
+                    int l, int t, int r, int b,
+                    int ol, int ot, int orr, int ob) {
+                if (mainRoot == null || stateBlock == null) return;
+                int zone = b - t;
+                for (int i = 0; i < mainRoot.getChildCount(); i++) {
+                    android.view.View c = mainRoot.getChildAt(i);
+                    if (c == stateBlock
+                            || c.getVisibility() != android.view.View.VISIBLE) {
+                        continue;
+                    }
+                    android.view.ViewGroup.LayoutParams lp =
+                            c.getLayoutParams();
+                    int mh = c.getHeight();
+                    if (lp instanceof LinearLayout.LayoutParams) {
+                        mh += ((LinearLayout.LayoutParams) lp).topMargin
+                                + ((LinearLayout.LayoutParams) lp).bottomMargin;
+                    }
+                    zone -= mh;
+                }
+                boolean ns = zone < dp(268);
+                if (ns != shortScreen) {
+                    shortScreen = ns;
+                    applyPresenceLayout();
+                }
+                // v1.93: window-height signal for the thread
+                // rules (see the shortWindow field note). A risen
+                // keyboard shrinks the window too, but stays above
+                // this line on the inner screen — and the input
+                // additionally never hides while focused.
+                boolean nw = (b - t) < dp(400);
+                if (nw != shortWindow) {
+                    shortWindow = nw;
+                    applyThreadDetailLayout();
+                }
+            }
+        });
+    }
+
+    /** v1.81 (assistant capability #1, Stuart's pick): an
+     *  assistant invocation carries assist_record — land already
+     *  talking, in toggle mode (tap to send). The extra is
+     *  consumed so a recreate never re-fires it. Lock-screen
+     *  invocations get show-when-locked + turn-screen-on for
+     *  this launch only; ordinary launches are untouched. */
+    void maybeAssistRecord(android.content.Intent intent) {
+        if (intent == null) return;
+        if (!intent.getBooleanExtra("assist_record", false)) return;
+        intent.removeExtra("assist_record");
+        try {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } catch (Exception ignored) {}
+        ui.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!recording) {
+                    log("Assistant invocation — recording.");
+                    startRecording(false);
+                }
+            }
+        }, 350);
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        maybeAssistRecord(intent);
     }
 
     @Override
@@ -1007,6 +1662,53 @@ public class MainActivity extends Activity {
      * trace, if any, then the persisted log, which survives restarts
      * and so includes the run-up to any crash.
      */
+    /** v1.76 probe: pick a known side session and post a labelled
+     *  test message addressed to it. Everything observable (HTTP,
+     *  ack session, where the reply binds) lands in the log. */
+    void showThreadProbePicker() {
+        final java.util.List<String> ids = new java.util.ArrayList<>();
+        final java.util.List<String> names = new java.util.ArrayList<>();
+        synchronized (sideSessions) {
+            for (java.util.Map.Entry<String, String> e : sideSessions.entrySet()) {
+                ids.add(e.getKey());
+                String n = e.getValue();
+                names.add(n == null || n.isEmpty() ? "(untitled)" : n);
+            }
+        }
+        if (ids.isEmpty()) {
+            log("PROBE: no side chats in the registry yet — nothing to target.");
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Send probe to which thread?")
+                .setItems(names.toArray(new String[0]),
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(android.content.DialogInterface d, int which) {
+                                runThreadProbe(ids.get(which), names.get(which));
+                            }
+                        })
+                .show();
+    }
+
+    void runThreadProbe(final String sessionId, final String title) {
+        if (linkClient == null) {
+            log("PROBE: not connected — connect the link first.");
+            return;
+        }
+        log("PROBE: sending a labelled test message addressed to thread '"
+                + title + "'…");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String r = linkClient.probeSendToSession(sessionId,
+                        "Walkie probe (v1.76): this message was sent by the"
+                        + " walkie app addressed specifically to this thread"
+                        + " ('" + title + "'). If it arrived HERE, thread-send"
+                        + " works. Please reply with just the word: probe");
+                log("PROBE result: " + r);
+            }
+        }, "thread-probe").start();
+    }
+
     void shareLogFile() {
         try {
             StringBuilder sb = new StringBuilder();
@@ -1184,6 +1886,29 @@ public class MainActivity extends Activity {
             }
             @Override public void onLiveReplyPartial(String messageId, int spokenChars) {
                 if (gen == linkGeneration) noteLivePartial(messageId, spokenChars);
+            }
+            @Override public String onBoundReply(String messageId, String replyText) {
+                if (gen != linkGeneration) return replyText;
+                // v1.75: the marker pass on the conversational path
+                // — same order as the external/side handlers (bank
+                // writes apply + strip, a phrase/say marker consumes
+                // the reply, sfx markers strip + play). Main-chat
+                // replies bind via session, so without this the
+                // markers were read aloud as ordinary text (the
+                // 2026-10-26 failed live trigger test).
+                String text = applyBankMarkers(replyText);
+                if (handlePhraseMarker(text)) return null;
+                String out = stripSfxMarkers(text);
+                // v1.77: bound replies are main-chat replies — the
+                // home thread's transcript grows by message id.
+                transcriptAppend(HOME_THREAD, "alli", out, messageId);
+                return out;
+            }
+            @Override public void onSpeakInterrupt() {
+                if (gen == linkGeneration) {
+                    log("Marker arrived mid-reply — stopping the spoken chunks.");
+                    stopSpeechEngines();
+                }
             }
             @Override public void onSideReply(String sessionId, String messageId, String replyText) {
                 if (gen == linkGeneration) handleSideReply(sessionId, messageId, replyText);
@@ -1427,6 +2152,77 @@ public class MainActivity extends Activity {
         return card;
     }
 
+    /** v1.95 (Stuart): a Console GROUP — a card whose header is a
+     *  toggle. The body starts collapsed and every Console open
+     *  resets all groups to collapsed (collapseAllGroups), so
+     *  settings opens as a short list of headers, never the whole
+     *  wall at once. Header carries name + state only. */
+    LinearLayout makeGroupCard(String title) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(10), dp(12), dp(12));
+        android.graphics.drawable.GradientDrawable bg =
+                new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xFF2A2438);
+        bg.setCornerRadius(dp(14));
+        card.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(6), 0, dp(6));
+        card.setLayoutParams(lp);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        head.setMinimumHeight(dp(40));
+        TextView h = new TextView(this);
+        h.setText(title);
+        h.setTextSize(12);
+        h.setLetterSpacing(0.14f);
+        h.setTypeface(null, android.graphics.Typeface.BOLD);
+        h.setTextColor(0xFFD1C4E9);
+        h.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(h);
+        final TextView st = new TextView(this);
+        st.setText("Closed");
+        st.setTextSize(12);
+        st.setTextColor(0xFF9AA3B5);
+        head.addView(st);
+        final LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setVisibility(android.view.View.GONE);
+        head.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                boolean open = body.getVisibility() != android.view.View.VISIBLE;
+                body.setVisibility(open ? android.view.View.VISIBLE
+                        : android.view.View.GONE);
+                st.setText(open ? "Open" : "Closed");
+                st.setTextColor(open ? 0xFFCBBDEE : 0xFF9AA3B5);
+            }
+        });
+        card.addView(head);
+        card.addView(body);
+        groupBodies.add(body);
+        groupStates.add(st);
+        groupBodyOf.put(card, body);
+        return card;
+    }
+
+    /** v1.95: route a control into a group's body. */
+    void groupAdd(LinearLayout card, android.view.View child) {
+        LinearLayout body = groupBodyOf.get(card);
+        if (body != null) body.addView(child); else card.addView(child);
+    }
+
+    /** v1.95: every Console open starts from the calm state. */
+    void collapseAllGroups() {
+        for (int i = 0; i < groupBodies.size(); i++) {
+            groupBodies.get(i).setVisibility(android.view.View.GONE);
+            groupStates.get(i).setText("Closed");
+            groupStates.get(i).setTextColor(0xFF9AA3B5);
+        }
+    }
+
     /** Short label for the current output route (spec §2 words). */
     String routeLabel(boolean routed) {
         if (!routed) return "Speaker";
@@ -1586,6 +2382,28 @@ public class MainActivity extends Activity {
      * the sentence while active (point b). Priority: Recording >
      * Speaking > Working > Ready/Offline. Presentation only.
      */
+    /** v1.90: short haptic tick (PTT convention — the press
+     *  registers in the hand, not just on screen). */
+    void buzz(long ms) {
+        try {
+            android.os.Vibrator v = (android.os.Vibrator)
+                    getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null) v.vibrate(ms);
+        } catch (Exception ignored) {}
+    }
+
+    /** v1.90 (Stuart): the thread Talk button wears the
+     *  recording state — red dress + "LISTENING — RELEASE TO
+     *  SEND" — driven from refreshPresence so every recording
+     *  path (button, volume keys) dresses it the same. */
+    void syncThreadTalkBtn(boolean rec) {
+        if (threadTalkBtn == null || rec == threadTalkRecShown) return;
+        threadTalkRecShown = rec;
+        threadTalkBtn.setBackground(rec ? talkBtnRecBg : talkBtnIdleBg);
+        threadTalkBtn.setText(rec
+                ? "LISTENING — RELEASE TO SEND" : "HOLD TO TALK");
+    }
+
     void refreshPresence() {
         if (stateWordView == null || stateBlock == null) return;
         String word;
@@ -1633,7 +2451,10 @@ public class MainActivity extends Activity {
             core = ringDrawable(0xFFB71C1C, 0, 0, null);
         } else if (SpeechState.speaking) {
             word = "SPEAKING";
-            line1 = "Alli is speaking…";
+            // v2.00: the line names the actual speaker (main ->
+            // "Alli is speaking…", a side chat -> "<lane> is
+            // speaking…"), from the funnel's current-speaker label.
+            line1 = SpeechState.speakerLabel + " is speaking…";
             line2 = "";
             field = new int[]{0xFF5B34A0, 0xFF2A1450, 0xFF150A28};
             ringStroke = 0xFFB9A9E8;
@@ -1668,6 +2489,23 @@ public class MainActivity extends Activity {
             ringStrokeIn = 0x88B9A9E8;
             core = ringDrawable(0, 0, 0, new int[]{0xFF9B5DE5, 0xFF5E2B97});
         }
+        // v1.85 (Palette): inside Threads the sentence is the
+        // slim status line — state word + route, one line. The
+        // recording/speaking sentences keep their own words.
+        if (threadsShown && !recording && !SpeechState.speaking) {
+            line1 = word + " · " + (linkConnected
+                    ? routeLabel(routed) + " route" : "Not connected");
+            line2 = "";
+        }
+        // v1.88: the drawer's Home strip mirrors this word in
+        // the state's colour, live.
+        presenceWord = word;
+        presenceWordColor = ringStroke;
+        if (homeStateView != null) {
+            homeStateView.setText(word);
+            homeStateView.setTextColor(ringStroke);
+        }
+        syncThreadTalkBtn(recording);
         stateWordView.setText(word);
         android.text.SpannableStringBuilder sb =
                 new android.text.SpannableStringBuilder(line1);
@@ -1903,6 +2741,12 @@ public class MainActivity extends Activity {
         log("Speaking " + what + ": \"" + speak + "\"");
         ui.post(new Runnable() {
             @Override public void run() {
+                // v1.94 (Stuart, 2026-10-28): the v1.74 silent
+                // lead-in before phrases is REMOVED with every other
+                // inserted beat — forced delays made readouts
+                // impractical. On a car connection the set-start
+                // sacrifice inside speakWithMode is the phrase's
+                // only protection, as for any other set.
                 speakWithMode(speak, true, mainProfile(), true, true);
             }
         });
@@ -2033,6 +2877,11 @@ public class MainActivity extends Activity {
                                                         .apply();
                                                 refreshEngineButton();
                                                 refreshVoiceButton();
+                                                // v1.99: per-chat rows are
+                                                // engine-conditional —
+                                                // re-render them with the
+                                                // engine change.
+                                                refreshSideChatsUi();
                                                 log("Speech engine set to: "
                                                         + (pkg.isEmpty()
                                                                 ? "System default" : pkg)
@@ -2059,7 +2908,18 @@ public class MainActivity extends Activity {
         String chosen = prefs.getString("voice_name", "");
         if (rowVoice != null) rowVoice.state.setText(
                 (chosen == null || chosen.isEmpty()
-                        ? "Auto (engine default)" : chosen) + " ›");
+                        ? "Auto (engine default)" : SpeechText.prettyVoice(chosen)) + " ›");
+    }
+
+    /** v1.99: one picker row's label — pretty name, family suffix
+     *  for Marmalade voices ("Sarah · Kokoro"), locale, and the
+     *  engine-default star. Other engines keep their raw names. */
+    String pickerLabel(String[] row, String defName) {
+        String fam = SpeechText.voiceFamily(row[0]);
+        return SpeechText.prettyVoice(row[0])
+                + (fam.isEmpty() ? "" : " · " + fam)
+                + "  (" + row[1] + ")"
+                + (row[0].equals(defName) ? "  ★ engine default" : "");
     }
 
     void showVoicePicker() {
@@ -2094,7 +2954,8 @@ public class MainActivity extends Activity {
                         java.util.Collections.sort(voices,
                                 new java.util.Comparator<String[]>() {
                                     @Override public int compare(String[] a, String[] b) {
-                                        return a[0].compareToIgnoreCase(b[0]);
+                                        return SpeechText.voiceSortKey(a[0]).compareToIgnoreCase(
+                                        SpeechText.voiceSortKey(b[0]));
                                     }
                                 });
                         if (voices.isEmpty()) {
@@ -2104,10 +2965,7 @@ public class MainActivity extends Activity {
                         final String[] labels = new String[voices.size() + 1];
                         labels[0] = "Auto (engine default)";
                         for (int i = 0; i < voices.size(); i++) {
-                            labels[i + 1] = voices.get(i)[0]
-                                    + "  (" + voices.get(i)[1] + ")"
-                                    + (voices.get(i)[0].equals(defName)
-                                            ? "  ★ engine default" : "");
+                            labels[i + 1] = pickerLabel(voices.get(i), defName);
                         }
                         new android.app.AlertDialog.Builder(MainActivity.this)
                                 .setTitle("Speech voice")
@@ -2245,11 +3103,21 @@ public class MainActivity extends Activity {
         final String voiceName;
         final float pitch;
         final float rate;
-        ChatProfile(String key, String voiceName, float pitch, float rate) {
+        // v2.00: stable speaker identity for the speaking line and
+        // the spoken self-introduction. sessionKey NEVER changes
+        // with voice settings (unlike key), so tuning a voice can't
+        // fake a speaker change. speakerName is the short display
+        // name ("Alli", "Echo", …).
+        final String sessionKey;
+        final String speakerName;
+        ChatProfile(String key, String voiceName, float pitch, float rate,
+                String sessionKey, String speakerName) {
             this.key = key;
             this.voiceName = voiceName;
             this.pitch = pitch;
             this.rate = rate;
+            this.sessionKey = sessionKey;
+            this.speakerName = speakerName;
         }
     }
 
@@ -2267,7 +3135,8 @@ public class MainActivity extends Activity {
 
     ChatProfile mainProfile() {
         String v = prefs.getString("voice_name", "");
-        return new ChatProfile("main", v == null ? "" : v, 1.0f, 1.0f);
+        return new ChatProfile("main", v == null ? "" : v, 1.0f, 1.0f,
+                "main", "Alli");
     }
 
     ChatProfile profileFor(String sessionId) {
@@ -2276,7 +3145,18 @@ public class MainActivity extends Activity {
         float p = chatPitch(sessionId);
         float r = chatRate(sessionId);
         return new ChatProfile("side:" + sessionId + "|" + v + "|" + p + "|" + r,
-                v == null ? "" : v, p, r);
+                v == null ? "" : v, p, r, sessionId, speakerShortName(sessionId));
+    }
+
+    /** v2.00: the name a side chat is announced by — the registry
+     *  title's first segment ("Echo — Project Manager" -> "Echo"),
+     *  matching how the intros are specified ("Echo here"). */
+    String speakerShortName(String sessionId) {
+        String n = sideName(sessionId);
+        int cut = n.indexOf(" — ");
+        if (cut < 0) cut = n.indexOf(" - ");
+        if (cut > 0) n = n.substring(0, cut).trim();
+        return n.isEmpty() ? "Side chat" : n;
     }
 
     boolean chatEnabled(String id) {
@@ -2393,7 +3273,11 @@ public class MainActivity extends Activity {
         if (p.key.equals(appliedProfileKey)) return;
         appliedProfileKey = p.key;
         try {
-            SpeechText.applyVoice(this, localTts, p.voiceName);
+            String applied = SpeechText.applyVoice(this, localTts, p.voiceName);
+            // v1.99: a fallback is spoken-about, never silent.
+            if (applied != null && applied.contains("not exposed")) {
+                log("Phone voice: " + applied);
+            }
             localTts.setPitch(p.pitch);
             localTts.setSpeechRate(p.rate);
         } catch (Exception ignored) {}
@@ -2430,6 +3314,8 @@ public class MainActivity extends Activity {
         if (handlePhraseMarker(text)) return;
         text = stripSfxMarkers(text);
         if (text.trim().isEmpty()) return;
+        // v1.77: home-thread transcript (upsert by message id).
+        transcriptAppend(HOME_THREAD, "alli", text, messageId);
         final String toSpeak = spokenSuffix(messageId, text);
         if (toSpeak.trim().isEmpty()) return; // duplicate completion, nothing new
         if (speechMode() != MODE_FIREHOSE) {
@@ -2491,10 +3377,16 @@ public class MainActivity extends Activity {
         if (handlePhraseMarker(text)) return;
         text = stripSfxMarkers(text);
         if (text.trim().isEmpty()) return;
+        // v1.77: the thread transcript hears everything the gates
+        // below may keep silent.
+        transcriptAppend(sessionId, "alli", text, messageId);
         final String toSpeak = spokenSuffix(messageId, text);
         if (toSpeak.trim().isEmpty()) return;
-        if (speechMode() != MODE_FIREHOSE) {
-            log("Side reply received — speech mode is " + modeName(speechMode())
+        // v1.77: the gate is the THREAD's mode (per-thread override
+        // or the global mode it follows).
+        int tm = threadMode(sessionId);
+        if (tm != MODE_FIREHOSE) {
+            log("Side reply received — thread mode is " + modeName(tm)
                     + ", not speaking it.");
             return;
         }
@@ -2630,28 +3522,36 @@ public class MainActivity extends Activity {
                 }
             });
             voiceRow.state.setText((cv == null || cv.isEmpty()
-                    ? "Main voice" : cv) + " ›");
+                    ? "Main voice" : SpeechText.prettyVoice(cv)) + " ›");
             sideChatsBox.addView(voiceRow.box);
 
-            Row pitchRow = makeRow("Pitch", new android.view.View.OnClickListener() {
-                @Override public void onClick(android.view.View v) {
-                    prefs.edit().putFloat("chatprof." + id + ".pitch",
-                            nextProfileStep(chatPitch(id))).apply();
-                    refreshSideChatsUi();
-                }
-            });
-            pitchRow.state.setText(fmtStep(chatPitch(id)));
-            sideChatsBox.addView(pitchRow.box);
+            // v1.99: engine-conditional rows (Stuart's spec) — when
+            // the EFFECTIVE engine is Marmalade, per-chat casting is
+            // the voice choice itself, so the pitch/rate steppers
+            // step aside. The engine is global in this app (there is
+            // no per-chat engine pin), so the effective engine is the
+            // one engine for every row.
+            if (!"app.marmalade.tts".equals(effectiveEngine())) {
+                Row pitchRow = makeRow("Pitch", new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        prefs.edit().putFloat("chatprof." + id + ".pitch",
+                                nextProfileStep(chatPitch(id))).apply();
+                        refreshSideChatsUi();
+                    }
+                });
+                pitchRow.state.setText(fmtStep(chatPitch(id)));
+                sideChatsBox.addView(pitchRow.box);
 
-            Row rateRow = makeRow("Rate", new android.view.View.OnClickListener() {
-                @Override public void onClick(android.view.View v) {
-                    prefs.edit().putFloat("chatprof." + id + ".rate",
-                            nextProfileStep(chatRate(id))).apply();
-                    refreshSideChatsUi();
-                }
-            });
-            rateRow.state.setText(fmtStep(chatRate(id)));
-            sideChatsBox.addView(rateRow.box);
+                Row rateRow = makeRow("Rate", new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        prefs.edit().putFloat("chatprof." + id + ".rate",
+                                nextProfileStep(chatRate(id))).apply();
+                        refreshSideChatsUi();
+                    }
+                });
+                rateRow.state.setText(fmtStep(chatRate(id)));
+                sideChatsBox.addView(rateRow.box);
+            }
         }
     }
 
@@ -2686,7 +3586,8 @@ public class MainActivity extends Activity {
                         java.util.Collections.sort(voices,
                                 new java.util.Comparator<String[]>() {
                                     @Override public int compare(String[] a, String[] b) {
-                                        return a[0].compareToIgnoreCase(b[0]);
+                                        return SpeechText.voiceSortKey(a[0]).compareToIgnoreCase(
+                                        SpeechText.voiceSortKey(b[0]));
                                     }
                                 });
                         if (voices.isEmpty()) {
@@ -2696,10 +3597,7 @@ public class MainActivity extends Activity {
                         final String[] labels = new String[voices.size() + 1];
                         labels[0] = "Main voice (follow the global choice)";
                         for (int i = 0; i < voices.size(); i++) {
-                            labels[i + 1] = voices.get(i)[0]
-                                    + "  (" + voices.get(i)[1] + ")"
-                                    + (voices.get(i)[0].equals(defName)
-                                            ? "  ★ engine default" : "");
+                            labels[i + 1] = pickerLabel(voices.get(i), defName);
                         }
                         new android.app.AlertDialog.Builder(MainActivity.this)
                                 .setTitle("Voice for " + sideName(sessionId))
@@ -2804,6 +3702,7 @@ public class MainActivity extends Activity {
         if (text.isEmpty() || linkClient == null) return;
         chatField.setText("");
         log("Chat → Muse: " + text);
+        transcriptAppend(HOME_THREAD, "you", text, "");
         new Thread(new Runnable() {
             @Override public void run() {
                 SpeechState.clearSilence();
@@ -2960,6 +3859,11 @@ public class MainActivity extends Activity {
     }
 
     void startRecording(boolean holdMode) {
+        // v1.77: inside a thread view, talk belongs to that
+        // thread — wherever the press came from (the thread's own
+        // button or press-anywhere), the note routes there.
+        recordTargetSession = (threadsShown && currentThread != null
+                && !HOME_THREAD.equals(currentThread)) ? currentThread : null;
         // v1.72 (the "shut up" fix): pressing to talk while Alli
         // is speaking stops her FIRST and latches silence — before,
         // the mic-drop gate ate the words spoken over her (a spoken
@@ -2967,7 +3871,16 @@ public class MainActivity extends Activity {
         // speech resumed over the recording.
         if (SpeechState.speaking) {
             interruptSpeech();
+            // v1.94: the interrupt can orphan the speaking counter —
+            // the engine swallows the stopped utterances' terminal
+            // callbacks, the mic-drop gate stays on, and recordings
+            // get eaten whole (2026-10-28: two widget notes, kept=0).
+            // Speech is stopped and silence is latched; if he is
+            // recording, Alli is definitionally not speaking — clear
+            // the gate now instead of at the 5-minute watchdog.
+            SpeechState.reset();
             log("Recording start — Alli's speech stopped so you can talk over her.");
+            log("SpeechState reset at record start — speaking gate cleared.");
         }
         try {
             int rate = 16000;
@@ -3043,6 +3956,10 @@ public class MainActivity extends Activity {
     }
 
     void stopRecordingAndSend() {
+        // v1.77: capture + clear the thread target up front — every
+        // exit path below leaves it null for the next recording.
+        final String sendTarget = recordTargetSession;
+        recordTargetSession = null;
         recording = false;
         AudioDuck.release(this);
         talkRecordingHold = false;
@@ -3105,11 +4022,20 @@ public class MainActivity extends Activity {
         SpeechState.clearSilence();
         final String modality = prefs.getString("voice_modality", "text");
         log("Posting this note with output_modality=" + modality
-                + ("text".equals(modality) ? " (experiment)" : " (original)"));
+                + ("text".equals(modality) ? " (experiment)" : " (original)")
+                + (sendTarget == null ? "" : " — into thread " + sideName(sendTarget)));
         new Thread(new Runnable() {
             @Override public void run() {
-                String result = linkClient.sendVoice(wav, modality);
+                String result = sendTarget != null
+                        ? linkClient.sendVoiceToSession(wav, sendTarget)
+                        : linkClient.sendVoice(wav, modality);
                 log("Voice POST result: " + result);
+                // v1.79: transcript records the note only once
+                // the server accepts it (same rule as typed sends).
+                if (result != null && result.startsWith("HTTP 2")) {
+                    transcriptAppend(sendTarget == null ? HOME_THREAD : sendTarget,
+                            "you", "(voice note)", "");
+                }
             }
         }, "send-voice").start();
     }
@@ -3173,8 +4099,15 @@ public class MainActivity extends Activity {
     }
 
     void toggleSettings() {
+        // v1.77: the Console and Threads never share the
+        // surface — opening one closes the other (v1.86: the
+        // drawer and any open thread both yield).
+        closeDrawer();
+        closeThreadDetail();
         settingsShown = !settingsShown;
         if (settingsShown) {
+            // v1.95: groups default collapsed on every open.
+            collapseAllGroups();
             refreshSideChatsUi();
             applyFontsToTree(sideChatsBox);
         }
@@ -3223,6 +4156,807 @@ public class MainActivity extends Activity {
             rowSetupToggle.state.setText(setupShown ? "Shown" : "Hidden");
             rowSetupToggle.state.setTextColor(setupShown ? 0xFFCBBDEE : 0xFF9AA3B5);
         }
+    }
+
+    // ---------- v1.77 chat section ----------
+
+    /** v1.86: the THREADS chip opens the drawer (and closes it
+     *  if it's already out). */
+    void toggleThreads() {
+        if (drawerOpen) closeDrawer();
+        else openDrawer();
+    }
+
+    void openDrawer() {
+        if (drawerOpen || drawerRoot == null) return;
+        if (settingsShown) toggleSettings();
+        drawerOpen = true;
+        refreshThreadsList();
+        refreshThreadDot();
+        drawerRoot.setVisibility(android.view.View.VISIBLE);
+        drawerPanel.setTranslationX(-drawerWidthPx);
+        drawerPanel.animate().translationX(0).setDuration(200).start();
+        drawerScrim.setAlpha(0f);
+        drawerScrim.animate().alpha(1f).setDuration(200).start();
+    }
+
+    void closeDrawer() {
+        if (!drawerOpen || drawerRoot == null) return;
+        drawerOpen = false;
+        drawerPanel.animate().translationX(-drawerWidthPx).setDuration(180).start();
+        drawerScrim.animate().alpha(0f).setDuration(180)
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        if (!drawerOpen) {
+                            drawerRoot.setVisibility(android.view.View.GONE);
+                        }
+                    }
+                }).start();
+    }
+
+    /** v1.86: leaving a thread returns the surface to presence —
+     *  the detail card closes, the tray/hint come back, chrome
+     *  restores. The drawer is the only way between threads. */
+    void closeThreadDetail() {
+        if (currentThread == null) return;
+        currentThread = null;
+        threadsShown = false;
+        cancelThreadSeenTimer();
+        if (threadDetailBox != null) {
+            threadDetailBox.setVisibility(android.view.View.GONE);
+        }
+        if (threadsCard != null) {
+            threadsCard.setVisibility(android.view.View.GONE);
+        }
+        if (trayBox != null) trayBox.setVisibility(android.view.View.VISIBLE);
+        if (talkHintView != null) {
+            talkHintView.setVisibility(android.view.View.VISIBLE);
+        }
+        applyThreadChrome();
+        refreshThreadDot();
+    }
+
+    /** The chip's violet dot: any thread holding unseen Alli
+     *  entries (the chip itself hides in the detail's compact
+     *  chrome; the dot matters on the home surface). */
+    void refreshThreadDot() {
+        if (threadDot == null) return;
+        boolean any = threadHasNew(HOME_THREAD);
+        if (!any) {
+            java.util.List<String> ids;
+            synchronized (sideSessions) {
+                ids = new java.util.ArrayList<>(sideSessions.keySet());
+            }
+            for (String id : ids) {
+                if (!threadHidden(id) && threadHasNew(id)) {
+                    any = true; break;
+                }
+            }
+        }
+        threadDot.setVisibility(any
+                ? android.view.View.VISIBLE : android.view.View.GONE);
+    }
+
+    /** v1.80 (Palette): while a thread is OPEN, the app title,
+     *  the chip row and the card's own THREADS header all hide —
+     *  the slim row (back + cog) is the whole chrome and the
+     *  transcript gets the screen. The list keeps the full
+     *  header. Compact is the default, not a setting. */
+    void applyThreadChrome() {
+        boolean compact = currentThread != null;
+        if (appTitleView != null) appTitleView.setVisibility(
+                compact ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (appChipRow != null) appChipRow.setVisibility(
+                compact ? android.view.View.GONE : android.view.View.VISIBLE);
+        // v1.85 (Palette): with a thread open the presence block
+        // compacts too — ring and state word hide (they were
+        // colliding with the chip row and clipping under the
+        // card), the block's flex collapses, and one slim status
+        // line remains: refreshPresence composes it as
+        // "READY · Earbuds route" while a detail is open.
+        // v1.86: the LIST no longer triggers this — it lives in
+        // the drawer over an intact surface.
+        // v1.91: the presence-layout half lives in
+        // applyPresenceLayout() now — one driver shared with the
+        // short-screen compaction.
+        applyPresenceLayout();
+        // v1.88: with a thread open the card itself flexes to
+        // fill the surface, so the transcript's flex has room
+        // to breathe (and to follow the keyboard via
+        // adjustResize). Closed, the card wraps as before.
+        if (threadsCard != null) {
+            LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams)
+                    threadsCard.getLayoutParams();
+            if (clp != null) {
+                clp.height = compact ? 0 : LayoutParams.WRAP_CONTENT;
+                clp.weight = compact ? 1f : 0f;
+                threadsCard.setLayoutParams(clp);
+            }
+        }
+    }
+
+    /** v1.91: ONE presence-layout driver for both compactions —
+     *  a thread open (ring AND word hide, one slim line remains)
+     *  and a short screen (Palette's cover-screen ruling: the
+     *  ring hides ENTIRELY — never shrunk, a shrunken ring reads
+     *  as debris — the word steps UP to ~42sp as the anchor, and
+     *  the sentence keeps its full two lines reserved). */
+    void applyPresenceLayout() {
+        boolean inThreads = currentThread != null;
+        boolean compact = inThreads || shortScreen;
+        if (ringBox != null) ringBox.setVisibility(
+                compact ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (stateWordView != null) {
+            stateWordView.setVisibility(inThreads
+                    ? android.view.View.GONE : android.view.View.VISIBLE);
+            if (!inThreads) {
+                if (shortScreen) {
+                    stateWordView.setTextSize(42);
+                } else if (wordPxDefault > 0) {
+                    stateWordView.setTextSize(
+                            android.util.TypedValue.COMPLEX_UNIT_PX,
+                            wordPxDefault);
+                }
+            }
+        }
+        if (stateBlock != null) {
+            stateBlock.setLayoutParams(new LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT,
+                    compact ? LayoutParams.WRAP_CONTENT : 0,
+                    compact ? 0f : 1f));
+        }
+        if (stateSentenceView != null) {
+            stateSentenceView.setMinLines(inThreads ? 1 : 2);
+            LinearLayout.LayoutParams slp = (LinearLayout.LayoutParams)
+                    stateSentenceView.getLayoutParams();
+            if (slp != null) {
+                slp.height = inThreads ? LayoutParams.WRAP_CONTENT : dp(64);
+                stateSentenceView.setLayoutParams(slp);
+            }
+        }
+        applyThreadDetailLayout();
+    }
+
+    /** v1.93 (Stuart, thread focus): thread-detail survival
+     * rules. Full screen: slim row, merged head line, transcript,
+     * input, Talk, footer. Short screen (the cover): the thread's
+     * job is read + talk, so the head line, the input and the
+     * footer hide and the transcript and Talk get the screen —
+     * v1.92's cover shot had the transcript invisible and Talk
+     * pushed off the bottom. The input never hides while it has
+     * focus: a risen keyboard also shrinks the measured zone,
+     * and the field he's typing in must not vanish under him. */
+    void applyThreadDetailLayout() {
+        boolean shortThread = shortWindow && currentThread != null;
+        if (threadHeadRow != null) threadHeadRow.setVisibility(
+                shortThread ? android.view.View.GONE
+                        : android.view.View.VISIBLE);
+        if (threadInput != null) {
+            boolean hideInput = shortThread && !threadInput.hasFocus();
+            threadInput.setVisibility(hideInput
+                    ? android.view.View.GONE : android.view.View.VISIBLE);
+        }
+        if (threadFootHint != null) threadFootHint.setVisibility(
+                shortThread ? android.view.View.GONE
+                        : android.view.View.VISIBLE);
+    }
+
+    /** v1.80 (Stuart): NEW tags hold while he's away from the
+     *  thread; once it's on screen they fade on a timeout.
+     *  v1.85 (Stuart): 15 s was too sticky — popping in and out
+     *  never cleared it. 3 s of looking is the acknowledgement. */
+    void scheduleThreadSeenTimer() {
+        cancelThreadSeenTimer();
+        final String thread = currentThread;
+        if (thread == null || ui == null) return;
+        threadSeenTimer = new Runnable() {
+            @Override public void run() {
+                threadSeenTimer = null;
+                if (!thread.equals(currentThread)) return;
+                long newest = newestAlliTs(thread);
+                if (newest > 0) {
+                    prefs.edit().putLong("threadseen." + thread, newest).apply();
+                }
+                threadRenderSeenTs = newest;
+                renderTranscript();
+                refreshThreadDot();
+            }
+        };
+        ui.postDelayed(threadSeenTimer, 3000);
+    }
+
+    void cancelThreadSeenTimer() {
+        if (threadSeenTimer != null && ui != null) {
+            ui.removeCallbacks(threadSeenTimer);
+            threadSeenTimer = null;
+        }
+    }
+
+    /** Newest Alli-entry timestamp in a thread's transcript. */
+    long newestAlliTs(String threadId) {
+        loadTranscripts();
+        long best = 0;
+        synchronized (transcripts) {
+            org.json.JSONArray arr = transcripts.get(threadId);
+            if (arr != null) {
+                try {
+                    for (int i = 0; i < arr.length(); i++) {
+                        org.json.JSONObject e = arr.getJSONObject(i);
+                        if (!"you".equals(e.optString("w"))) {
+                            best = Math.max(best, e.optLong("ts", 0L));
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
+        return best;
+    }
+
+    /** v1.86: the list state no longer exists on the surface —
+     *  leaving a thread is closeThreadDetail(), and the list
+     *  itself lives in the drawer (openDrawer()). */
+
+    /** v1.85 (Palette): one grammar for thread rows — the
+     *  Per-Chat strip pattern. Strips inside the card on shared
+     *  edges with hairline dividers (not ten separate pills):
+     *  the NAME always first and never truncated for a snippet
+     *  (Manrope 600, #F4F0FF), the latest line second (13sp,
+     *  #9AA3B5, single line, self-ellipsizing), the NEW marker
+     *  on the right only when the thread holds unseen replies,
+     *  and nothing else on the right — the repeated "Thread"
+     *  label the rows used to wear is gone. */
+    android.view.View makeThreadStrip(String name, String last, boolean isNew,
+            android.view.View.OnClickListener click) {
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.VERTICAL);
+        strip.setPadding(dp(2), dp(10), dp(2), dp(10));
+        strip.setOnClickListener(click);
+        LinearLayout line1 = new LinearLayout(this);
+        line1.setOrientation(LinearLayout.HORIZONTAL);
+        line1.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView nameView = new TextView(this);
+        nameView.setText(name);
+        nameView.setTextSize(15);
+        nameView.setTextColor(0xFFF4F0FF);
+        if (fontTextSemi != null) nameView.setTypeface(fontTextSemi);
+        nameView.setSingleLine(true);
+        nameView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        nameView.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f));
+        line1.addView(nameView);
+        if (isNew) {
+            TextView marker = new TextView(this);
+            marker.setText("● NEW");
+            marker.setTextSize(12);
+            marker.setTextColor(0xFFA78BFA);
+            if (fontTextSemi != null) marker.setTypeface(fontTextSemi);
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                    LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            mlp.setMargins(dp(8), 0, 0, 0);
+            marker.setLayoutParams(mlp);
+            line1.addView(marker);
+        }
+        strip.addView(line1);
+        if (last != null && !last.isEmpty()) {
+            TextView lastView = new TextView(this);
+            lastView.setText(last);
+            lastView.setTextSize(13);
+            lastView.setTextColor(0xFF9AA3B5);
+            if (fontText != null) lastView.setTypeface(fontText);
+            lastView.setSingleLine(true);
+            lastView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            llp.setMargins(0, dp(2), 0, 0);
+            lastView.setLayoutParams(llp);
+            strip.addView(lastView);
+        }
+        return strip;
+    }
+
+    android.view.View threadStripDivider() {
+        android.view.View d = new android.view.View(this);
+        d.setBackgroundColor(0x22B9A9E8);
+        d.setLayoutParams(new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+        return d;
+    }
+
+    boolean threadHasNew(String threadId) {
+        return newestAlliTs(threadId)
+                > prefs.getLong("threadseen." + threadId, 0L);
+    }
+
+    /** v1.88 (Stuart): threads he has removed from the list —
+     *  the WhatsApp provider chat is the first: the walkie
+     *  can't route to it, and since he uses that chat it keeps
+     *  getting noticed, so the 30-day retire never bites.
+     *  Hidden ids are filtered at display; removal is sticky. */
+    boolean threadHidden(String id) {
+        java.util.Set<String> h =
+                prefs.getStringSet("hidden_threads", null);
+        return h != null && h.contains(id);
+    }
+
+    void confirmRemoveThread(final String id, String name) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Remove from list?")
+                .setMessage(name + " will stay removed even if"
+                        + " the link notices it again.")
+                .setPositiveButton("Remove",
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(
+                                    android.content.DialogInterface d, int w) {
+                                removeThread(id);
+                            }
+                        })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    void removeThread(String id) {
+        java.util.Set<String> h = new java.util.HashSet<>(
+                prefs.getStringSet("hidden_threads",
+                        new java.util.HashSet<String>()));
+        h.add(id);
+        prefs.edit().putStringSet("hidden_threads", h)
+                .remove("threadseen." + id)
+                .remove("threadmode." + id).apply();
+        loadTranscripts();
+        synchronized (transcripts) { transcripts.remove(id); }
+        saveTranscripts();
+        synchronized (sideSessions) { sideSessions.remove(id); }
+        synchronized (sideSessionSeen) { sideSessionSeen.remove(id); }
+        if (id.equals(currentThread)) closeThreadDetail();
+        refreshThreadsList();
+        refreshThreadDot();
+        log("Thread removed from the list: " + id);
+    }
+
+    /** v1.88 (Palette): the drawer's HOME STRIP — a destination,
+     *  not a thread: "Home" left, the live presence word in its
+     *  state colour right, never a snippet or a NEW marker.
+     *  Tap = drawer closes, thread closes, presence surface. */
+    android.view.View makeHomeStrip() {
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        strip.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        strip.setPadding(dp(2), dp(10), dp(2), dp(10));
+        TextView nameView = new TextView(this);
+        nameView.setText("Home");
+        nameView.setTextSize(15);
+        nameView.setTextColor(0xFFF4F0FF);
+        if (fontTextSemi != null) nameView.setTypeface(fontTextSemi);
+        nameView.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f));
+        strip.addView(nameView);
+        homeStateView = new TextView(this);
+        homeStateView.setText(presenceWord);
+        homeStateView.setTextSize(12);
+        homeStateView.setTextColor(presenceWordColor);
+        if (fontTextSemi != null) homeStateView.setTypeface(fontTextSemi);
+        strip.addView(homeStateView);
+        strip.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                closeDrawer();
+                closeThreadDetail();
+            }
+        });
+        return strip;
+    }
+
+    /** The thread list: Main chat first, then the registry's side
+     *  threads (deduped by title like the voices card), each
+     *  strip showing its latest transcript line. */
+    void refreshThreadsList() {
+        if (threadsListBox == null) return;
+        threadsListBox.removeAllViews();
+        // v1.88 (Palette): Home strip at the very top, set off
+        // by the hairline, then the threads.
+        threadsListBox.addView(makeHomeStrip());
+        threadsListBox.addView(threadStripDivider());
+        threadsListBox.addView(makeThreadStrip("Main chat",
+                transcriptLastLine(HOME_THREAD), threadHasNew(HOME_THREAD),
+                new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        openThread(HOME_THREAD);
+                    }
+                }));
+        java.util.List<String> ids;
+        synchronized (sideSessions) {
+            ids = new java.util.ArrayList<>(sideSessions.keySet());
+        }
+        java.util.Map<String, String> byTitle = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Long> bestSeen = new java.util.HashMap<>();
+        for (String id : ids) {
+            String title = sideName(id);
+            long seen;
+            synchronized (sideSessionSeen) {
+                Long s = sideSessionSeen.get(id);
+                seen = s == null ? 0L : s;
+            }
+            Long prev = bestSeen.get(title);
+            if (prev == null || seen >= prev) {
+                byTitle.put(title, id);
+                bestSeen.put(title, seen);
+            }
+        }
+        for (final String id : new java.util.ArrayList<>(byTitle.values())) {
+            if (threadHidden(id)) continue;
+            threadsListBox.addView(threadStripDivider());
+            android.view.View strip = makeThreadStrip(sideName(id),
+                    transcriptLastLine(id), threadHasNew(id),
+                    new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            openThread(id);
+                        }
+                    });
+            // v1.88 (Stuart): long-press a strip to remove that
+            // thread from the list for good.
+            strip.setOnLongClickListener(
+                    new android.view.View.OnLongClickListener() {
+                        @Override public boolean onLongClick(
+                                android.view.View v) {
+                            confirmRemoveThread(id, sideName(id));
+                            return true;
+                        }
+                    });
+            threadsListBox.addView(strip);
+        }
+        if (byTitle.isEmpty()) {
+            TextView none = new TextView(this);
+            none.setText("No side threads seen yet — they appear"
+                    + " here as the link notices them.");
+            none.setTextSize(12);
+            none.setTextColor(0xFF9AA3B5);
+            if (fontText != null) none.setTypeface(fontText);
+            none.setPadding(dp(2), dp(8), 0, 0);
+            threadsListBox.addView(none);
+        }
+    }
+
+    void openThread(String id) {
+        currentThread = id;
+        // v1.80: capture what he's already seen BEFORE rendering
+        // — entries past this watermark carry the NEW tag until
+        // the on-screen timeout advances the stored watermark.
+        threadRenderSeenTs = prefs.getLong("threadseen." + id, 0L);
+        // v1.86: picking a thread closes the drawer and puts the
+        // detail on the surface (tray/hint yield, as the card
+        // always made them).
+        closeDrawer();
+        threadsShown = true;
+        if (threadsCard != null) {
+            threadsCard.setVisibility(android.view.View.VISIBLE);
+        }
+        if (trayBox != null) trayBox.setVisibility(android.view.View.GONE);
+        if (talkHintView != null) {
+            talkHintView.setVisibility(android.view.View.GONE);
+        }
+        if (threadDetailBox != null) threadDetailBox.setVisibility(android.view.View.VISIBLE);
+        if (threadTitleView != null) {
+            threadTitleView.setText(HOME_THREAD.equals(id)
+                    ? "Main chat" : sideName(id));
+        }
+        if (threadFootHint != null) threadFootHint.setText(THREAD_FOOTER);
+        updateThreadModeRow();
+        renderTranscript();
+        applyThreadChrome();
+    }
+
+    /** Effective speech mode for a thread: a per-thread override
+     *  when set, else the global mode. -1 in prefs = follow. */
+    int threadMode(String sessionId) {
+        int o = prefs.getInt("threadmode." + sessionId, -1);
+        return o >= 0 ? o : speechMode();
+    }
+
+    void updateThreadModeRow() {
+        if (threadModeText == null || currentThread == null) return;
+        if (HOME_THREAD.equals(currentThread)) {
+            threadModeText.setText(modeName(speechMode()) + " (global)");
+            return;
+        }
+        int o = prefs.getInt("threadmode." + currentThread, -1);
+        threadModeText.setText(o >= 0
+                ? modeName(o) : modeName(speechMode()) + " (global)");
+    }
+
+    void cycleThreadMode() {
+        if (currentThread == null || HOME_THREAD.equals(currentThread)) return;
+        int o = prefs.getInt("threadmode." + currentThread, -1);
+        // Cycle: follow → Firehose → Phrases → Shut up → follow.
+        int next;
+        if (o < 0) next = MODE_FIREHOSE;
+        else if (o == MODE_FIREHOSE) next = MODE_PHRASES;
+        else if (o == MODE_PHRASES) next = MODE_SHUTUP;
+        else next = -1;
+        if (next < 0) prefs.edit().remove("threadmode." + currentThread).apply();
+        else prefs.edit().putInt("threadmode." + currentThread, next).apply();
+        updateThreadModeRow();
+    }
+
+    void loadTranscripts() {
+        if (transcriptsLoaded) return;
+        transcriptsLoaded = true;
+        try {
+            String json = prefs.getString("transcripts_json", "");
+            if (json.isEmpty()) return;
+            org.json.JSONObject all = new org.json.JSONObject(json);
+            java.util.Iterator<String> keys = all.keys();
+            synchronized (transcripts) {
+                while (keys.hasNext()) {
+                    String k = keys.next();
+                    transcripts.put(k, all.getJSONArray(k));
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    void saveTranscripts() {
+        try {
+            org.json.JSONObject all = new org.json.JSONObject();
+            synchronized (transcripts) {
+                for (java.util.Map.Entry<String, org.json.JSONArray> e
+                        : transcripts.entrySet()) {
+                    all.put(e.getKey(), e.getValue());
+                }
+            }
+            prefs.edit().putString("transcripts_json", all.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    /** Append (or grow, by message id) a transcript entry.
+     *  who: "you" or "alli". Alli entries upsert by message id —
+     *  completions re-fire with fuller text. Cap 40 per thread. */
+    void transcriptAppend(String threadId, String who, String text, String mid) {
+        if (text == null || text.trim().isEmpty()) return;
+        loadTranscripts();
+        synchronized (transcripts) {
+            org.json.JSONArray arr = transcripts.get(threadId);
+            if (arr == null) {
+                arr = new org.json.JSONArray();
+                transcripts.put(threadId, arr);
+            }
+            try {
+                boolean done = false;
+                if (mid != null && !mid.isEmpty()) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        org.json.JSONObject e = arr.getJSONObject(i);
+                        if (mid.equals(e.optString("m"))) {
+                            if (text.length() > e.optString("t").length()) {
+                                e.put("t", text);
+                            }
+                            if (e.optLong("ts", 0L) == 0L) {
+                                e.put("ts", System.currentTimeMillis());
+                            }
+                            done = true;
+                            break;
+                        }
+                    }
+                }
+                if (!done) {
+                    org.json.JSONObject e = new org.json.JSONObject();
+                    e.put("w", who);
+                    e.put("t", text);
+                    e.put("m", mid == null ? "" : mid);
+                    // v1.80: entries carry their arrival time —
+                    // tap-for-timestamp and the NEW tags read it.
+                    e.put("ts", System.currentTimeMillis());
+                    arr.put(e);
+                    while (arr.length() > 40) arr.remove(0);
+                }
+            } catch (Exception ignored) {}
+        }
+        saveTranscripts();
+        // v1.86: new entries refresh the drawer strips and the
+        // chip dot too — unseen state lives there now, not only
+        // on an open surface list.
+        ui.post(new Runnable() {
+            @Override public void run() {
+                if (currentThread != null) renderTranscript();
+                refreshThreadsList();
+                refreshThreadDot();
+            }
+        });
+    }
+
+    String transcriptLastLine(String threadId) {
+        loadTranscripts();
+        synchronized (transcripts) {
+            org.json.JSONArray arr = transcripts.get(threadId);
+            if (arr == null || arr.length() == 0) return "";
+            try {
+                org.json.JSONObject e = arr.getJSONObject(arr.length() - 1);
+                // v1.85 (Palette): the strip's second line
+                // ellipsizes itself — no hard character cut, and
+                // no markdown worn on the surface.
+                return PlainText.strip(e.optString("t"))
+                        .replaceAll("\\s+", " ").trim();
+            } catch (Exception ignored) {
+                return "";
+            }
+        }
+    }
+
+    /** v1.90: the Jump-to-new pill shows only while the start
+     *  of the new run sits meaningfully below the fold; it hides
+     *  once he scrolls there (or the seen timer clears the new
+     *  state and the render rebuilds without a target). */
+    void updateJumpPill() {
+        if (jumpNewPill == null) return;
+        boolean show = false;
+        if (firstNewBlock != null && transcriptScroll != null) {
+            int fold = transcriptScroll.getScrollY()
+                    + transcriptScroll.getHeight();
+            show = firstNewBlock.getTop() + dp(30) > fold;
+        }
+        jumpNewPill.setVisibility(show
+                ? android.view.View.VISIBLE : android.view.View.GONE);
+    }
+
+    /** v1.89: one entry block. Fresh (unseen) entries wear a
+     *  bright violet frame + tint around the whole block
+     *  (Stuart: the NEW label alone was too easy to miss); the
+     *  frame clears with the tag when the 3-second seen timer
+     *  advances the watermark and this re-renders. */
+    android.view.View makeTranscriptEntry(final boolean you,
+            final long ts, String text, boolean fresh) {
+        TextView ev = new TextView(this);
+        ev.setTextSize(16);
+        ev.setTextColor(0xFFF4F0FF);
+        if (fontTextMedium != null) ev.setTypeface(fontTextMedium);
+        else if (fontText != null) ev.setTypeface(fontText);
+        ev.setLineSpacing(0, 1.3f);
+        ev.setPadding(dp(8), dp(6), dp(8), dp(6));
+        android.text.SpannableStringBuilder sb =
+                new android.text.SpannableStringBuilder();
+        sb.append(you ? "You:  " : "Alli:  ");
+        sb.append(text);
+        if (fresh) sb.append("  ● NEW");
+        int end = sb.length();
+        sb.setSpan(new android.text.style.ForegroundColorSpan(
+                you ? 0xFFB9A9E8 : 0xFFF4F0FF),
+                0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (fresh) {
+            sb.setSpan(new android.text.style.ForegroundColorSpan(
+                    0xFFA78BFA), end - 5, end,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            android.graphics.drawable.GradientDrawable frame =
+                    new android.graphics.drawable.GradientDrawable();
+            frame.setColor(0x26A78BFA);
+            frame.setStroke(dp(1), 0xFFA78BFA);
+            frame.setCornerRadius(dp(10));
+            ev.setBackground(frame);
+        }
+        ev.setText(sb);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, 0, dp(10));
+        ev.setLayoutParams(lp);
+        // v1.80, kept: tap a block → its timestamp in the footer.
+        ev.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                if (threadFootHint == null) return;
+                if (ts <= 0) {
+                    threadFootHint.setText("Time not recorded"
+                            + " for messages from before v1.80.");
+                } else {
+                    threadFootHint.setText((you ? "You" : "Alli")
+                            + " · " + new java.text.SimpleDateFormat(
+                                    "EEE h:mm a", java.util.Locale.US)
+                                    .format(new java.util.Date(ts)));
+                }
+            }
+        });
+        return ev;
+    }
+
+    void renderTranscript() {
+        if (transcriptBox == null || currentThread == null) return;
+        loadTranscripts();
+        // Snapshot under the lock; blocks are built and applied
+        // on the UI thread (appends land here from workers too).
+        final java.util.List<Object[]> entries = new java.util.ArrayList<>();
+        final boolean[] anyFresh = {false};
+        synchronized (transcripts) {
+            org.json.JSONArray arr = transcripts.get(currentThread);
+            if (arr != null) {
+                try {
+                    // v1.79 (Stuart): newest FIRST — with the Flip
+                    // bent, the latest reply sits at the top where
+                    // he can see it; history scrolls away below.
+                    // v1.80 (Palette + Stuart): Alli reads
+                    // full-bright (#F4F0FF), his own lines dimmer
+                    // lavender; unseen Alli entries are "fresh".
+                    for (int i = arr.length() - 1; i >= 0; i--) {
+                        org.json.JSONObject e = arr.getJSONObject(i);
+                        boolean you = "you".equals(e.optString("w"));
+                        long ts = e.optLong("ts", 0L);
+                        boolean fresh = !you && ts > 0
+                                && ts > threadRenderSeenTs;
+                        if (fresh) anyFresh[0] = true;
+                        entries.add(new Object[]{you, ts,
+                                PlainText.strip(e.optString("t")), fresh});
+                    }
+                } catch (Exception ignored) {}
+            }
+        }
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (transcriptBox == null) return;
+                transcriptBox.removeAllViews();
+                firstNewBlock = null;
+                if (entries.isEmpty()) {
+                    TextView none = new TextView(MainActivity.this);
+                    none.setText("Nothing here yet — say something below.");
+                    none.setTextSize(16);
+                    none.setTextColor(0xFFF4F0FF);
+                    if (fontTextMedium != null) {
+                        none.setTypeface(fontTextMedium);
+                    }
+                    none.setPadding(dp(2), dp(6), dp(2), dp(6));
+                    transcriptBox.addView(none);
+                } else {
+                    // Entries arrive newest-first, so the LAST
+                    // fresh block built is the START of the new
+                    // run — the jump target (v1.90).
+                    for (Object[] en : entries) {
+                        android.view.View block = makeTranscriptEntry(
+                                (Boolean) en[0], (Long) en[1],
+                                (String) en[2], (Boolean) en[3]);
+                        transcriptBox.addView(block);
+                        if ((Boolean) en[3]) firstNewBlock = block;
+                    }
+                }
+                if (transcriptScroll != null) {
+                    transcriptScroll.post(new Runnable() {
+                        @Override public void run() { updateJumpPill(); }
+                    });
+                }
+                // Fresh entries on screen start their fade timer.
+                if (anyFresh[0] && threadDetailBox != null
+                        && threadDetailBox.getVisibility() == android.view.View.VISIBLE) {
+                    scheduleThreadSeenTimer();
+                }
+            }
+        });
+    }
+
+    /** Send the thread view's typed text into the open thread.
+     *  v1.79: connection-honest — a down link keeps the text in
+     *  the box and out of the transcript, and the transcript only
+     *  records the message once the server accepts it. (v1.78
+     *  filed two of Stuart's messages into a transcript while the
+     *  POSTs quietly returned "not registered" on dead wifi.) */
+    void sendThreadText() {
+        final String thread = currentThread;
+        if (thread == null || threadInput == null) return;
+        final String text = threadInput.getText().toString().trim();
+        if (text.isEmpty() || linkClient == null) return;
+        if (!linkConnected) {
+            log("Thread send held — the link is not connected."
+                    + " Your text is still in the box.");
+            return;
+        }
+        threadInput.setText("");
+        SpeechState.clearSilence();
+        log("Thread → " + (HOME_THREAD.equals(thread) ? "Main chat" : sideName(thread))
+                + ": " + text);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String result = HOME_THREAD.equals(thread)
+                        ? linkClient.sendChat(text)
+                        : linkClient.sendChatToSession(thread, text);
+                log("Thread POST result: " + result);
+                if (result != null && result.startsWith("HTTP 2")) {
+                    transcriptAppend(thread, "you", text, "");
+                } else {
+                    log("Thread send NOT recorded in the transcript"
+                            + " — it was not accepted.");
+                }
+            }
+        }, "send-thread").start();
     }
 
     /**
@@ -3418,12 +5152,120 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Sacrificial word spoken before cold-route speech (v1.42) —
-     * tunable: if "start" proves too short a sacrifice, lengthen it
-     * to a phrase here. Replaces the silent warm-up (v1.40–v1.41):
-     * silence never triggered the route, so 500→1500→2500 ms of it
-     * still lost heads; real speech both triggers and absorbs. */
+    /** Sacrificial word spoken at the start of a spoken set on a
+     * car connection (v1.42; scope narrowed v1.94) — tunable: if
+     * "start" proves too short a sacrifice, lengthen it to a phrase
+     * here. Real speech both triggers the car path's opening and
+     * absorbs the clip, which silence never did (v1.40–v1.41).
+     * v1.94 (Stuart, 2026-10-28): the sacrifice is CAR-ONLY — it
+     * never fired on his car kit under the old AudioManager
+     * on-checks, while earbuds took it needlessly on cold routes —
+     * and the v1.92 silent settle beat after it is REMOVED, with
+     * every other inserted silence: forced delays between
+     * sentences made readouts impractical. Detection keys on the
+     * outputs enumeration (carConnectionPresent), not the
+     * on-checks that read false on the VW. */
     private static final String COLD_ROUTE_SACRIFICE = "start";
+
+    /** v1.92: describe one audio device for the route log lines. */
+    private static String audioDeviceLabel(android.media.AudioDeviceInfo d) {
+        String t;
+        switch (d.getType()) {
+            case android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP: t = "BT A2DP"; break;
+            case android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO: t = "BT SCO"; break;
+            case android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET: t = "wired headset"; break;
+            case android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES: t = "wired headphones"; break;
+            case android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER: t = "speaker"; break;
+            case android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE: t = "earpiece"; break;
+            case android.media.AudioDeviceInfo.TYPE_USB_HEADSET: t = "USB headset"; break;
+            case android.media.AudioDeviceInfo.TYPE_USB_DEVICE: t = "USB device"; break;
+            case android.media.AudioDeviceInfo.TYPE_HEARING_AID: t = "hearing aid"; break;
+            default: t = "type " + d.getType(); break;
+        }
+        try {
+            CharSequence n = d.getProductName();
+            if (n != null && n.length() > 0) t += " (" + n + ")";
+        } catch (Exception e) { /* label stands */ }
+        return t;
+    }
+
+    private boolean routeWatchRegistered = false;
+
+    /** v1.92: log audio-output changes as they happen. The
+     * 2026-10-26 car dropouts left no trace because nothing recorded
+     * the route itself; with this watch, the next dropout's moment
+     * shows exactly which device vanished or arrived. Registered
+     * lazily on the first speech call, which always precedes a
+     * readout. */
+    private void ensureRouteWatch() {
+        if (routeWatchRegistered) return;
+        routeWatchRegistered = true;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager)
+                    getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            am.registerAudioDeviceCallback(
+                    new android.media.AudioDeviceCallback() {
+                        @Override public void onAudioDevicesAdded(
+                                android.media.AudioDeviceInfo[] devices) {
+                            for (android.media.AudioDeviceInfo d : devices) {
+                                if (d.isSink()) log("Audio route + " + audioDeviceLabel(d));
+                            }
+                        }
+                        @Override public void onAudioDevicesRemoved(
+                                android.media.AudioDeviceInfo[] devices) {
+                            for (android.media.AudioDeviceInfo d : devices) {
+                                if (d.isSink()) log("Audio route − " + audioDeviceLabel(d));
+                            }
+                        }
+                    }, null);
+            log("Audio route watch on — output changes will be logged.");
+        } catch (Exception e) {
+            // Logging aid only; speech proceeds without it.
+        }
+    }
+
+    /** v1.92: one-line snapshot of the current outputs, taken at
+     * the start of each fresh readout so a later dropout can be
+     * lined up against the route the readout began on. */
+    private void logRouteSnapshot() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager)
+                    getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            android.media.AudioDeviceInfo[] outs =
+                    am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS);
+            StringBuilder sb = new StringBuilder("Audio outputs now:");
+            for (android.media.AudioDeviceInfo d : outs) {
+                if (d.isSink()) sb.append(' ').append(audioDeviceLabel(d)).append(';');
+            }
+            log(sb.toString());
+        } catch (Exception e) { /* snapshot is best-effort */ }
+    }
+
+    /** v1.94: is a car connection among the current outputs?
+     * Android Auto car mode, or a Bluetooth SCO sink in the device
+     * enumeration. The enumeration is the evidence that works: on
+     * Stuart's VW the SCO device sits in the outputs list while
+     * isBluetoothScoOn() still reads false at speak-start
+     * (2026-10-28 log), so the on-checks are deliberately NOT used. */
+    private boolean carConnectionPresent() {
+        if (SpeechFocus.carMode(this)) return true;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager)
+                    getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return false;
+            android.media.AudioDeviceInfo[] outs =
+                    am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS);
+            for (android.media.AudioDeviceInfo d : outs) {
+                if (d.isSink() && d.getType()
+                        == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+                    return true;
+                }
+            }
+        } catch (Exception e) { /* classification is best-effort */ }
+        return false;
+    }
 
     void speakWithMode(String text, boolean flush) {
         speakWithMode(text, flush, mainProfile());
@@ -3477,6 +5319,8 @@ public class MainActivity extends Activity {
                                                 // utterance in the log.
                                                 log("Utterance done: " + utteranceId);
                                                 SpeechState.stop();
+                                                // v2.00: speech-end stamp for the intro silence reset.
+                                                lastSpeechEndMs = System.currentTimeMillis();
                                                 // v1.50: focus release is
                                                 // anchored to completions.
                                                 SpeechFocus.utteranceFinished(utteranceId);
@@ -3487,6 +5331,7 @@ public class MainActivity extends Activity {
                                                 log("Phone TTS playback error (utterance "
                                                         + utteranceId + ").");
                                                 SpeechState.stop();
+                                                lastSpeechEndMs = System.currentTimeMillis();
                                                 SpeechFocus.utteranceFinished(utteranceId);
                                             }
                                             @Override public void onStop(String utteranceId,
@@ -3495,6 +5340,7 @@ public class MainActivity extends Activity {
                                                 log("Utterance stopped: " + utteranceId
                                                         + (interrupted ? " (interrupted)" : ""));
                                                 SpeechState.stop();
+                                                lastSpeechEndMs = System.currentTimeMillis();
                                                 SpeechFocus.utteranceFinished(utteranceId);
                                             }
                                         });
@@ -3529,68 +5375,118 @@ public class MainActivity extends Activity {
             // v1.40: capture warmth BEFORE hold() refreshes the timer —
             // warm means speech recently played, so the route is open.
             boolean wasWarm = SpeechFocus.isHeld();
+            // v1.92: route evidence — watch for output changes and
+            // snapshot the outputs each fresh readout starts on.
+            ensureRouteWatch();
+            if (!wasWarm) logRouteSnapshot();
             // v1.36: hold audio focus so an idle BT sink wakes for the
             // head of the utterance instead of only its tail.
             SpeechFocus.hold(MainActivity.this);
-            boolean btRoute = false;
-            try {
-                android.media.AudioManager am = (android.media.AudioManager)
-                        getSystemService(Context.AUDIO_SERVICE);
-                btRoute = am != null && (am.isBluetoothA2dpOn() || am.isBluetoothScoOn());
-            } catch (Exception e) {
-                // Assume a wired/phone route; speak immediately.
+            // v2.00: the speaking line names this utterance's
+            // speaker, set where its per-chat profile applies.
+            SpeechState.setSpeakerLabel(profile.speakerName);
+            // v2.00: the intro decision — reply read-outs only
+            // (firstOfSet, never the forced phrase path). The
+            // intro is queued below as utterance zero of the set,
+            // after any car sacrifice, in this speaker's profile,
+            // and registered with SpeechFocus like any content.
+            boolean wantIntro = false;
+            String introText = null;
+            if (firstOfSet && !force) {
+                synchronized (introLock) {
+                    long now = System.currentTimeMillis();
+                    boolean changed = lastSpokenSession == null
+                            || !lastSpokenSession.equals(profile.sessionKey);
+                    boolean silent = lastSpeechEndMs > 0
+                            && now - lastSpeechEndMs >= INTRO_SILENCE_MS;
+                    if (changed || silent) {
+                        wantIntro = true;
+                        introText = profile.speakerName + " here";
+                        log("Speaker intro: \"" + introText + "\" ("
+                                + (changed ? "speaker change" : "silence reset") + ")");
+                    }
+                    lastSpokenSession = profile.sessionKey;
+                }
             }
-            // v1.38: car-mode source switching is at least as slow as
-            // a BT sink wake, so the lead-in applies there too.
-            // v1.44 (AA-start): on car mode the first chunk of a reply
-            // set always gets the sacrifice, warm or cold — the AA
-            // route can still clip a warm head. Later chunks keep
-            // cold-only behavior, so "start" doesn't repeat before
-            // every sentence.
-            // v1.45: "first" now means first utterance of ANY spoken
-            // response on AA — walkie turns (flush), external and
-            // side-chat replies (speakQueued passes firstOfSet), and
-            // Repeat. "over" is a trailer, not a set start, so it
-            // never takes the sacrifice.
-            boolean carMode = SpeechFocus.carMode(MainActivity.this);
-            boolean slowRoute = btRoute || carMode;
-            if (slowRoute && (!wasWarm || (carMode && firstOfSet))) {
-                // v1.42: spoken sacrifice. Silence never triggered
-                // the route at all (v1.41 retest: still cut at 2500
-                // ms of silence), so the wait is gone entirely.
-                // Instead, speak the sacrifice word first: it both
-                // triggers the route open and absorbs the head loss,
-                // and the real text queues right behind it on the
-                // open route. The sacrifice mirrors the caller's
-                // flush flag so queue semantics don't change.
-                log("Speaking sacrifice word before content (" + (!wasWarm ? "cold route" : "car mode") + ")…");
+            // v1.94 (Stuart, 2026-10-28): the sacrifice survives ONLY
+            // as a car-connection set start — "first" means the first
+            // utterance of a spoken response (walkie turns via flush,
+            // external/side replies via speakQueued's firstOfSet,
+            // Repeat and phrases likewise); "over" is a trailer, not
+            // a set start, so it never takes it. Every other route
+            // and every later sentence speaks immediately, and no
+            // silent beat is inserted anywhere anymore.
+            boolean carConn = carConnectionPresent();
+            if (!wasWarm) log("Route check: car connection "
+                    + (carConn ? "DETECTED" : "not detected")
+                    + ", firstOfSet=" + firstOfSet + ".");
+            if (carConn && firstOfSet) {
+                // The sacrifice mirrors the caller's flush flag so
+                // queue semantics don't change; the content queues
+                // directly behind it — no settle, no silence (v1.94).
+                log("Speaking sacrifice word before content (car connection)…");
                 applyProfile(profile);
+                int firstFlag = flush
+                        ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
+                        : android.speech.tts.TextToSpeech.QUEUE_ADD;
                 // v1.50: unique utterance IDs + in-flight tracking,
                 // so SpeechFocus holds until playback completes.
                 String sacrificeId = "walkie-sacrifice-" + (++utteranceSeq);
-                if (localTts.speak(COLD_ROUTE_SACRIFICE, flush
-                        ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
-                        : android.speech.tts.TextToSpeech.QUEUE_ADD,
+                if (localTts.speak(COLD_ROUTE_SACRIFICE, firstFlag,
                         null, sacrificeId)
                         == android.speech.tts.TextToSpeech.SUCCESS) {
-                    SpeechFocus.utteranceQueued(sacrificeId, flush);
+                    SpeechFocus.utteranceQueued(sacrificeId, flush, true);
+                }
+                // v2.00: the intro rides between the sacrifice and
+                // the content — the design's queue order.
+                if (wantIntro) {
+                    String introId = "walkie-intro-" + (++utteranceSeq);
+                    if (localTts.speak(introText,
+                            android.speech.tts.TextToSpeech.QUEUE_ADD,
+                            null, introId)
+                            == android.speech.tts.TextToSpeech.SUCCESS) {
+                        SpeechFocus.utteranceQueued(introId, false, false);
+                    }
                 }
                 String replyId = "walkie-reply-" + (++utteranceSeq);
                 if (localTts.speak(text,
                         android.speech.tts.TextToSpeech.QUEUE_ADD, null, replyId)
                         == android.speech.tts.TextToSpeech.SUCCESS) {
-                    SpeechFocus.utteranceQueued(replyId, false);
+                    SpeechFocus.utteranceQueued(replyId, false, false);
                 }
             } else {
-                // Warm route, or a fast route: speak immediately. The
-                // per-utterance delay only ever helped the cold case.
+                // Every other case: speak immediately — no inserted
+                // silence on any route but the car, and never
+                // between sentences (v1.94). The one v2.00 addition
+                // is the speaker intro: when it fires it takes the
+                // caller's queue flag as utterance zero of the set
+                // and the content queues directly behind it.
                 applyProfile(profile);
-                String replyId = "walkie-reply-" + (++utteranceSeq);
-                if (localTts.speak(text, flush
-                        ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
-                        : android.speech.tts.TextToSpeech.QUEUE_ADD, null, replyId)
-                        == android.speech.tts.TextToSpeech.SUCCESS) {
-                    SpeechFocus.utteranceQueued(replyId, flush);
+                if (wantIntro) {
+                    String introId = "walkie-intro-" + (++utteranceSeq);
+                    int introFlag = flush
+                            ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
+                            : android.speech.tts.TextToSpeech.QUEUE_ADD;
+                    if (localTts.speak(introText, introFlag, null, introId)
+                            == android.speech.tts.TextToSpeech.SUCCESS) {
+                        SpeechFocus.utteranceQueued(introId, flush, firstOfSet);
+                    }
+                    String replyId = "walkie-reply-" + (++utteranceSeq);
+                    if (localTts.speak(text,
+                            android.speech.tts.TextToSpeech.QUEUE_ADD,
+                            null, replyId)
+                            == android.speech.tts.TextToSpeech.SUCCESS) {
+                        SpeechFocus.utteranceQueued(replyId, false, false);
+                    }
+                } else {
+                    String replyId = "walkie-reply-" + (++utteranceSeq);
+                    int replyFlag = flush
+                            ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
+                            : android.speech.tts.TextToSpeech.QUEUE_ADD;
+                    if (localTts.speak(text, replyFlag, null, replyId)
+                            == android.speech.tts.TextToSpeech.SUCCESS) {
+                        SpeechFocus.utteranceQueued(replyId, flush, firstOfSet);
+                    }
                 }
             }
         } catch (Exception e) {
@@ -3608,12 +5504,17 @@ public class MainActivity extends Activity {
                     player.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
                         @Override public void onCompletion(android.media.MediaPlayer mp) {
                             SpeechState.stop();
+                            // v2.00: server-MP3 playback is main's
+                            // speech for intro-tracking purposes.
+                            synchronized (introLock) { lastSpokenSession = "main"; }
+                            lastSpeechEndMs = System.currentTimeMillis();
                             log("Reply playback finished.");
                             mp.release();
                             if (player == mp) player = null;
                         }
                     });
                     player.prepare();
+                    SpeechState.setSpeakerLabel("Alli");
                     SpeechState.start();
                     player.start();
                     log("🔊 Playing audio…");

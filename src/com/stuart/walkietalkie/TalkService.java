@@ -122,6 +122,13 @@ public class TalkService extends Service {
             if (SpeechState.speaking) {
                 SpeechState.requestSilence();
                 LogStore.appendLine("Widget record start silenced Alli's speech.");
+                // v1.94: same orphaned-counter heal as the in-app
+                // recorder — silencing stopped the engines, so clear
+                // the speaking gate immediately rather than dropping
+                // this whole capture as "while speaking" (the
+                // 2026-10-28 failure: two notes eaten, kept=0 B).
+                SpeechState.reset();
+                LogStore.appendLine("SpeechState reset at widget record start — speaking gate cleared.");
             }
             int rate = 16000;
             int minBuf = AudioRecord.getMinBufferSize(rate,

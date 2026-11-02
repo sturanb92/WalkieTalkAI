@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.stuart.walkietalkie"
-    android:versionCode="84"
-    android:versionName="1.73">
+    android:versionCode="111"
+    android:versionName="2.00">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -15,6 +15,10 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- v1.82: assistant quick actions set timers/alarms via
+         the Clock intents, which require this declaration. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
@@ -37,7 +41,14 @@
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false">
 
-        <activity android:name=".MainActivity" android:exported="true">
+        <!-- singleTask (v1.74): widget/notification taps must RESUME
+             the live activity — with the standard launch mode,
+             CLEAR_TOP destroyed + recreated it, and onDestroy tears
+             the link down, so every widget tap cold-opened the app
+             and dropped the connection (Stuart, 2026-10-26). -->
+        <activity android:name=".MainActivity" android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

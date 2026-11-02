@@ -36,7 +36,8 @@ public class WalkieWidget extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_route,
                 prefs.getString("widget_route", ""));
         views.setTextViewText(R.id.widget_last,
-                last.length() > 0 ? "Last reply: " + last : "No replies yet this session");
+                last.length() > 0 ? "Last reply: " + PlainText.strip(last)
+                        : "No replies yet this session");
         // Amendment E: no emoji (they've bitten three times);
         // the hero button is a word, caps like the surface.
         views.setTextViewText(R.id.btn_widget_talk, recording ? "STOP" : "TALK");

@@ -27,6 +27,19 @@ public class SpeechState {
     public static volatile boolean speaking = false;
     private static int active = 0;
 
+    // v2.00: who is speaking, for the on-screen line ("Alli is
+    // speaking…" / "<lane> is speaking…"). Set by the speak funnel
+    // wherever the utterance's per-chat profile applies; read by the
+    // presence renderer only while {@link #speaking} is true. Best
+    // effort by design — TTS voice/profile state is engine-global,
+    // so back-to-back sets from different chats can race the label
+    // the same way they race the voice (the known class).
+    public static volatile String speakerLabel = "Alli";
+
+    public static void setSpeakerLabel(String name) {
+        if (name != null && !name.isEmpty()) speakerLabel = name;
+    }
+
     private static final long WATCHDOG_MS = 300000;
     private static final android.os.Handler HANDLER =
             new android.os.Handler(android.os.Looper.getMainLooper());
