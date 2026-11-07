@@ -800,6 +800,15 @@ final class LinkClient {
             }
             if ("delta.message_done".equals(name) || "message.assistant".equals(name)) {
                 String completed = payload.optString("display_text");
+                // v2.01 parity: the transcript fallback its sibling
+                // completion sites (bound + external) already have.
+                if (completed.isEmpty()) {
+                    Object transcript = payload.opt("transcript");
+                    if (transcript instanceof String) completed = (String) transcript;
+                    else if (transcript instanceof JSONObject) {
+                        completed = transcriptText((JSONObject) transcript, messageId);
+                    }
+                }
                 if (completed.isEmpty()) completed = payload.optString("content");
                 String text;
                 boolean fire;
@@ -820,7 +829,16 @@ final class LinkClient {
                     fire = !text.equals(st.lastFiredText);
                     if (fire) st.lastFiredText = text;
                 }
-                if (!fire || text.isEmpty()) return;
+                if (!fire) {
+                    events.log("Side completion suppressed — text identical to the last"
+                            + " fire (id " + shortId(messageId) + ", " + text.length() + " chars).");
+                    return;
+                }
+                if (text.isEmpty()) {
+                    events.log("Side reply completed with NO text — nothing to speak (id "
+                            + shortId(messageId) + ").");
+                    return;
+                }
                 events.onSideReply(sub.sessionId, messageId, text);
             }
         } catch (Exception e) {
@@ -1045,9 +1063,29 @@ final class LinkClient {
                     }
                     if (completed.isEmpty()) completed = payload.optString("content");
                     if (!completed.isEmpty()) {
-                        reply.text.setLength(0);
-                        reply.text.append(completed);
-                        reply.textReplaced = true;
+                        synchronized (reply) {
+                            // v2.01 (truncation fix, Echo's spec): when
+                            // live speech already advanced into the
+                            // streamed text, spokenUpTo indexes the OLD
+                            // string — snapshot it and re-anchor the
+                            // frontier into the completed text BEFORE
+                            // the finish drain reads it, or the tail is
+                            // dropped (Case W) or garbage is drained.
+                            if (reply.chunksSpoken > 0 && reply.spokenUpTo > 0) {
+                                String oldText = reply.text.toString();
+                                int oldFrontier = reply.spokenUpTo;
+                                boolean held = reply.heldChunk != null;
+                                reply.heldChunk = null; // stale once the text is replaced
+                                reply.text.setLength(0);
+                                reply.text.append(completed);
+                                reply.spokenUpTo = reanchor(completed, oldText,
+                                        oldFrontier, held, messageId);
+                            } else {
+                                reply.text.setLength(0);
+                                reply.text.append(completed);
+                            }
+                            reply.textReplaced = true;
+                        }
                     }
                     if ("delta.message_done".equals(name)
                             || !payload.has("display_text_ready")
@@ -1102,14 +1140,26 @@ final class LinkClient {
                             reply.spokenUpTo = 0;
                             reply.textReplaced = false;
                         }
-                        if ((!reply.textReplaced || reply.spokenUpTo == 0)
+                        // v2.01: drain whenever a remainder exists —
+                        // spokenUpTo was re-anchored into the final
+                        // text at replacement time, so the offset is
+                        // truthful again. (The old condition skipped
+                        // the drain whenever a completion had replaced
+                        // text after live speech: Case W's lost tail.)
+                        // heldChunk != null: a held paragraph chunk is
+                        // still owed even at spokenUpTo == length.
+                        if ((reply.spokenUpTo < reply.text.length() || reply.heldChunk != null)
                                 && !(reply.markerHeld && reply.chunksSpoken > 0)) {
+                            int remainder = reply.text.length() - reply.spokenUpTo;
                             rest = drainSentences(reply, true);
+                            if (remainder > 0) {
+                                events.log("Final drain: " + remainder + " chars past the frontier.");
+                            }
                         }
                     }
                     if (rest != null && !rest.isEmpty()) fireSpeak(reply, rest);
                     if (reply.chunksSpoken > 1) {
-                        events.log("Reply spoken live in " + reply.chunksSpoken + " sentence chunks.");
+                        events.log("Reply fired " + reply.chunksSpoken + " chunks live.");
                     }
                 } else {
                     // v1.52: if sentences of this reply already spoke
@@ -1220,7 +1270,13 @@ final class LinkClient {
                 fire = !text.equals(st.lastFiredText);
                 if (fire) st.lastFiredText = text;
             }
-            if (!fire) return; // duplicate completion, no new text
+            if (!fire) {
+                // v2.01: a suppression is a named exit, never silence
+                // (Case L's shape was a completion dying here).
+                events.log("External completion suppressed — text identical to the last"
+                        + " fire (id " + shortId(messageId) + ", " + text.length() + " chars).");
+                return;
+            }
             if (text.isEmpty()) {
                 events.log("External reply completed with NO text — nothing to speak.");
             } else {
@@ -1240,6 +1296,93 @@ final class LinkClient {
      */
     // v1.97: mirror of SpeechText.PARAGRAPH_MERGE_CAP — keep in sync.
     private static final int PARAGRAPH_MERGE_CAP = 160;
+
+    /** v2.01: sentence spans of a text under the drain's own boundary
+     *  rule (terminator . ! ? or newline, followed by space/newline/end).
+     *  Each span is [start, endNext, contentEnd): endNext skips the
+     *  spaces that follow — the same coordinates drainSentences
+     *  advances by. (Echo's spec named SpeechText.splitSentences; it
+     *  merges fragments and returns no coordinates, so it cannot yield
+     *  a frontier. The boundary rule here is the drain's own; only the
+     *  wrapper differs.) */
+    private static java.util.List<int[]> sentenceSpans(String t) {
+        java.util.List<int[]> out = new ArrayList<>();
+        int i = 0;
+        while (true) {
+            int end = -1;
+            for (int j = i; j < t.length(); j++) {
+                char c = t.charAt(j);
+                if (c == '.' || c == '!' || c == '?' || c == '\n') {
+                    if (j + 1 >= t.length() || t.charAt(j + 1) == ' ' || t.charAt(j + 1) == '\n') {
+                        end = j;
+                        break;
+                    }
+                }
+            }
+            if (end < 0) break;
+            int next = end + 1;
+            while (next < t.length() && t.charAt(next) == ' ') next++;
+            out.add(new int[]{i, next, end + 1});
+            i = next;
+        }
+        return out;
+    }
+
+    /** v2.01: map the live-speech frontier from the streamed text into
+     *  a completion that replaced it. Layered per Echo's spec; every
+     *  outcome logs its layer. The never-repeat-the-head invariant
+     *  (v1.52) governs L4: a shrunk completion speaks nothing more. */
+    private int reanchor(String completed, String oldText, int oldFrontier,
+            boolean held, String messageId) {
+        // L1 — prefix: the completion kept everything already spoken.
+        if (completed.startsWith(oldText.substring(0, oldFrontier))) {
+            events.log("Re-anchor " + shortId(messageId) + ": L1 prefix — frontier "
+                    + oldFrontier + " of " + completed.length() + ".");
+            return oldFrontier;
+        }
+        java.util.List<int[]> spans = sentenceSpans(oldText);
+        // Sentences fully spoken = spans ending at or before the
+        // frontier. A held chunk was consumed but never emitted, so
+        // the last such span does not count as spoken.
+        int n = 0;
+        while (n < spans.size() && spans.get(n)[1] <= oldFrontier) n++;
+        if (held && n > 0) n--;
+        if (n > 0) {
+            String lastSpoken = oldText.substring(spans.get(n - 1)[0], spans.get(n - 1)[2]).trim();
+            if (!lastSpoken.isEmpty()) {
+                int idx = completed.lastIndexOf(lastSpoken);
+                if (idx >= 0) {
+                    int f = idx + lastSpoken.length();
+                    while (f < completed.length() && completed.charAt(f) == ' ') f++;
+                    events.log("Re-anchor " + shortId(messageId) + ": L2 sentence — frontier "
+                            + f + " of " + completed.length()
+                            + " (old frontier " + oldFrontier + ").");
+                    return f;
+                }
+            }
+            // L3 — index: the Nth sentence of the completion.
+            java.util.List<int[]> cSpans = sentenceSpans(completed);
+            if (cSpans.size() >= n) {
+                int f = Math.min(cSpans.get(n - 1)[1], completed.length());
+                events.log("Re-anchor " + shortId(messageId) + ": L3 index (" + n
+                        + " sentences) — frontier " + f + " of " + completed.length()
+                        + " (old frontier " + oldFrontier + ").");
+                return f;
+            }
+        }
+        // L4 — no anchor holds.
+        if (completed.length() < oldFrontier) {
+            events.log("⚠ RE-ANCHOR ANOMALY " + shortId(messageId) + ": completion ("
+                    + completed.length() + " chars) is shorter than the spoken head ("
+                    + oldFrontier + ") and no sentence anchor holds — speaking nothing"
+                    + " more; the tail is sacrificed rather than repeat the head.");
+        } else {
+            events.log("⚠ Re-anchor " + shortId(messageId) + ": no anchor held (L3 exhausted,"
+                    + " old frontier " + oldFrontier + ") — completion treated as fully"
+                    + " accounted at " + completed.length() + " chars.");
+        }
+        return completed.length();
+    }
 
     private List<String> drainSentences(ReplyState reply, boolean finalDrain) {
         List<String> out = new ArrayList<>();

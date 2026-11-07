@@ -3313,11 +3313,20 @@ public class MainActivity extends Activity {
         text = applyBankMarkers(text);
         if (handlePhraseMarker(text)) return;
         text = stripSfxMarkers(text);
-        if (text.trim().isEmpty()) return;
+        if (text.trim().isEmpty()) {
+            log("Main-chat reply was markers only — nothing to speak as chat.");
+            return;
+        }
         // v1.77: home-thread transcript (upsert by message id).
         transcriptAppend(HOME_THREAD, "alli", text, messageId);
         final String toSpeak = spokenSuffix(messageId, text);
-        if (toSpeak.trim().isEmpty()) return; // duplicate completion, nothing new
+        if (toSpeak.trim().isEmpty()) {
+            // v2.01: named exit (audit site 9) — duplicates are
+            // legitimate, but never silent.
+            log("External reply: nothing new past what was spoken (id "
+                    + messageId + ", " + text.length() + " chars already accounted).");
+            return;
+        }
         if (speechMode() != MODE_FIREHOSE) {
             log("Main-chat reply received — speech mode is " + modeName(speechMode())
                     + ", not speaking it.");
@@ -3355,7 +3364,13 @@ public class MainActivity extends Activity {
         markSpoken(messageId, text);
         lastReplyText = text;
         persistLastReply();
-        if (speakText.trim().isEmpty()) return; // live path already said it all
+        if (speakText.trim().isEmpty()) {
+            // v2.01: accounted, and the log says so — markSpoken has
+            // already run, so this exit must name itself.
+            log("External reply fully covered by live speech (id " + messageId
+                    + ") — marked spoken, nothing left to drain.");
+            return;
+        }
         if (!routed) {
             log(startedLive
                     ? "Main-chat reply already started live — completing it ("
@@ -3376,12 +3391,19 @@ public class MainActivity extends Activity {
         text = applyBankMarkers(text);
         if (handlePhraseMarker(text)) return;
         text = stripSfxMarkers(text);
-        if (text.trim().isEmpty()) return;
+        if (text.trim().isEmpty()) {
+            log("Side reply was markers only — nothing to speak as chat.");
+            return;
+        }
         // v1.77: the thread transcript hears everything the gates
         // below may keep silent.
         transcriptAppend(sessionId, "alli", text, messageId);
         final String toSpeak = spokenSuffix(messageId, text);
-        if (toSpeak.trim().isEmpty()) return;
+        if (toSpeak.trim().isEmpty()) {
+            log("Side reply: nothing new past what was spoken (id "
+                    + messageId + ", " + text.length() + " chars already accounted).");
+            return;
+        }
         // v1.77: the gate is the THREAD's mode (per-thread override
         // or the global mode it follows).
         int tm = threadMode(sessionId);
@@ -3420,7 +3442,11 @@ public class MainActivity extends Activity {
         markSpoken(messageId, text);
         lastReplyText = text;
         persistLastReply();
-        if (speakText.trim().isEmpty()) return; // live path already said it all
+        if (speakText.trim().isEmpty()) {
+            log("Side reply fully covered by live speech (id " + messageId
+                    + ") — marked spoken, nothing left to drain.");
+            return;
+        }
         if (!routed) {
             log(startedLive
                     ? "Side reply from " + sideName(sessionId)
@@ -3640,6 +3666,9 @@ public class MainActivity extends Activity {
                 // v1.72 safety gate: chat speech is Firehose-only
                 // and never speaks through the silence latch.
                 if (!chatSpeechAllowed()) return;
+                if (text.length() > 3000) {
+                    log("Reply capped at 3000 chars for speech; full text in chat.");
+                }
                 String toSpeak = text.length() > 3000
                         ? text.substring(0, 3000) + " …the rest is in main chat." : text;
                 // v1.48: speak sentence by sentence, not one utterance:
@@ -5081,6 +5110,9 @@ public class MainActivity extends Activity {
                 currentReplyText.setLength(0);
                 currentReplyText.append(text);
                 persistLastReply();
+                if (text.length() > 3000) {
+                    log("Reply capped at 3000 chars for speech; full text in chat.");
+                }
                 String toSpeak = text.length() > 3000
                         ? text.substring(0, 3000) + " …the rest is in main chat." : text;
                 speakWithMode(toSpeak, true);

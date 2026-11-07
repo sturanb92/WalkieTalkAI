@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.stuart.walkietalkie"
-    android:versionCode="111"
-    android:versionName="2.00">
+    android:versionCode="112"
+    android:versionName="2.01">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
