@@ -1618,8 +1618,74 @@ public class MainActivity extends Activity {
         maybeAssistRecord(intent);
     }
 
+    /** Skill XP announcements (v2.02): the AnnounceProvider queues
+     *  them (package-checked there); this receiver + onResume drain
+     *  the queue through the governed phrase path. */
+    private final android.content.BroadcastReceiver announceReceiver =
+            new android.content.BroadcastReceiver() {
+                @Override public void onReceive(android.content.Context c,
+                                                android.content.Intent i) {
+                    drainAnnouncements();
+                }
+            };
+    private boolean announceRegistered = false;
+
+    private void registerAnnounceReceiver() {
+        if (announceRegistered) return;
+        android.content.IntentFilter f =
+                new android.content.IntentFilter(AnnounceProvider.ACTION);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(announceReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(announceReceiver, f);
+        }
+        announceRegistered = true;
+    }
+
+    /** Drain queued Skill XP announcements: the family's bank
+     *  entry supplies the flourish (the level_up entry — decision
+     *  3's re-home: the flourish now rides Skill XP level-ups);
+     *  the speech itself goes through speakPhraseText unpierced,
+     *  so Firehose speaks, Phrases holds per its rules, and Shut
+     *  Up holds everything, exactly like a phrase. The sfx gate
+     *  mirrors the sfx-marker path (plays unless Shut Up). */
+    void drainAnnouncements() {
+        android.content.SharedPreferences sp = getSharedPreferences(
+                AnnounceProvider.PREFS, Context.MODE_PRIVATE);
+        String raw = sp.getString("queue", "[]");
+        org.json.JSONArray q;
+        try {
+            q = new org.json.JSONArray(raw == null ? "[]" : raw);
+        } catch (Exception e) {
+            return;
+        }
+        if (q.length() == 0) return;
+        sp.edit().putString("queue", "[]").apply();
+        for (int i = 0; i < q.length(); i++) {
+            org.json.JSONObject item = q.optJSONObject(i);
+            if (item == null) continue;
+            String text = item.optString("text", "");
+            String family = item.optString("family", "level_up");
+            if (text.isEmpty()) continue;
+            PhraseBank.Entry e = PhraseBank.find(this, family);
+            if (e != null && !e.sfx.isEmpty()) {
+                if (speechMode() != MODE_SHUTUP) {
+                    PhraseSounds.play(this, e.sfx);
+                    log("Skill XP sound: " + e.sfx + " (" + family + ").");
+                } else {
+                    log("Skill XP sound held — Shut up mode.");
+                }
+            }
+            speakPhraseText(text, false, "Skill XP announcement");
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        if (announceRegistered) {
+            try { unregisterReceiver(announceReceiver); } catch (Exception ignored) {}
+            announceRegistered = false;
+        }
         SpeechState.setInterruptHook(null);
         destroyed = true;
         linkWanted = false;
@@ -5152,6 +5218,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        registerAnnounceReceiver();
+        drainAnnouncements();
         refreshVolumeButton();
         refreshKeyStateButton();
         if (settingsObserver != null) {

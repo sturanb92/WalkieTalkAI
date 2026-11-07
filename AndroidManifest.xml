@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.stuart.walkietalkie"
-    android:versionCode="112"
-    android:versionName="2.01">
+    android:versionCode="113"
+    android:versionName="2.02">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -141,5 +141,12 @@
         <provider android:name=".LogProvider"
             android:authorities="com.stuart.walkietalkie.logprovider"
             android:exported="false" android:grantUriPermissions="true" />
+        <!-- Set 3 (v2.02): Skill XP level-up announcements land
+             here. Exported because Skill XP is another app; the
+             guard is the calling-package check inside call()
+             (the two apps carry different signing keys). -->
+        <provider android:name=".AnnounceProvider"
+            android:authorities="com.stuart.walkietalkie.announce"
+            android:exported="true" />
     </application>
 </manifest>
