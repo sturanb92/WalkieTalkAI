@@ -33,6 +33,14 @@ public class AnnounceProvider extends ContentProvider {
 
     static final String PREFS = "walkie_announce";
     static final String ACTION = "com.stuart.walkietalkie.ANNOUNCE";
+    // v2.07: the queue append below is a read-modify-write on the
+    // prefs string; two announce calls landing together (a skill
+    // crossing + the Character crossing in one ingest — the common
+    // case) are dispatched on separate binder threads and raced:
+    // each read the same starting queue and the last write won,
+    // silently overwriting the first announcement. One static lock
+    // serializes the append.
+    private static final Object QUEUE_LOCK = new Object();
     private static final String SKILLXP_PACKAGE = "com.stuart.skillxp.game";
 
     @Override public boolean onCreate() { return true; }
@@ -67,18 +75,20 @@ public class AnnounceProvider extends ContentProvider {
 
             SharedPreferences sp = getContext()
                     .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            JSONArray q;
-            try {
-                q = new JSONArray(sp.getString("queue", "[]"));
-            } catch (Exception e) {
-                q = new JSONArray();
+            synchronized (QUEUE_LOCK) {
+                JSONArray q;
+                try {
+                    q = new JSONArray(sp.getString("queue", "[]"));
+                } catch (Exception e) {
+                    q = new JSONArray();
+                }
+                JSONObject item = new JSONObject();
+                item.put("text", text);
+                item.put("family", family);
+                item.put("ts", System.currentTimeMillis());
+                q.put(item);
+                sp.edit().putString("queue", q.toString()).apply();
             }
-            JSONObject item = new JSONObject();
-            item.put("text", text);
-            item.put("family", family);
-            item.put("ts", System.currentTimeMillis());
-            q.put(item);
-            sp.edit().putString("queue", q.toString()).apply();
             LogStore.appendLine("AnnounceProvider: queued Skill XP announcement ("
                     + family + "): \"" + text + "\"");
 

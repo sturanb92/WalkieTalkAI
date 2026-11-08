@@ -123,6 +123,13 @@ public class SpeechFocus {
         rearmTimers();
     }
 
+    /** v2.06: utterances are queued to the engine and not yet
+     *  finished — the speech queue's busy test (with
+     *  SpeechState.speaking for playback itself). */
+    public static synchronized boolean hasLiveUtterances() {
+        return !LIVE.isEmpty();
+    }
+
     private static synchronized void watchdogRelease() {
         if (!held && LIVE.isEmpty()) return;
         LIVE.clear();

@@ -123,6 +123,11 @@ final class LinkClient {
     }
     private final Map<String, ScopedSub> scopedBySession = new HashMap<>();
     private final Map<Long, ScopedSub> scopedByStreamId = new HashMap<>();
+    // v2.06: the scoped-subscribe pool cap. The probe-era cap of 8
+    // silently starved the roster (12+ lane chats): sessions that
+    // announced late — or never — got no stream, and their replies
+    // never arrived at the speech path (the 2026-11-07 roll call).
+    private static final int MAX_SCOPED_SUBS = 24;
     private final java.util.Set<String> loggedThreadSessions = new java.util.HashSet<>();
     // Sessions positively identified as the link's home (main)
     // session — from POST acks and is_thread=false events (v1.29).
@@ -166,6 +171,11 @@ final class LinkClient {
         // as a control message (no live drains).
         boolean markerHeld = false;
         boolean markerInterruptFired = false;
+        // v2.06 fragment-hold: the tail of the accumulated text
+        // while it is a plausible unterminated marker fragment
+        // (recomputed on every append); drains and the marker
+        // gate operate on the text WITHOUT it.
+        String heldFragment = null;
         // External replies only: the last cumulative text handed to
         // autospeak. A multi-segment reply (text on both sides of a
         // tool call, one message id) completes more than once; each
@@ -173,13 +183,13 @@ final class LinkClient {
         // speaks only the new suffix. Null until the first completion.
         String lastFiredText = null;
     }
-    // v1.75: the walkie marker grammar (same pattern as
-    // MainActivity.WALKIE_MARKER — keep the two in sync). The
-    // conversational path scans accumulated reply text for it
-    // while streaming; the app resolves markers at completion.
+    // v1.75: the walkie marker grammar. v2.06: the pattern now
+    // lives in MarkerScan, shared with MainActivity — one
+    // definition, no sync-by-comment. The conversational path
+    // scans accumulated reply text for it while streaming; the
+    // app resolves markers at completion.
     private static final java.util.regex.Pattern WALKIE_MARKER =
-            java.util.regex.Pattern.compile(
-                    "\\[\\[walkie:(phrase|say|sfx|bank_add|bank_remove)=([^\\]]+)\\]\\]");
+            MarkerScan.PATTERN;
     private final Map<String, ReplyState> replies = new HashMap<>();
     // Replies that arrive on the stream but are NOT bound to a walkie turn
     // (e.g. answers to messages typed in the main Muse app) — autospeak source.
@@ -694,6 +704,46 @@ final class LinkClient {
         }
     }
 
+    /**
+     * v2.06 pickup fix: seed the scoped-subscribe pool from the
+     * app's persisted side-session list (most-recently-seen first)
+     * instead of waiting for each session to announce itself on
+     * the unscoped stream — a lane posting a reply does not
+     * reliably announce, which is why the roll-call replies never
+     * arrived. Sessions past the pool cap are NAMED in the log,
+     * never silently dropped. The announcement harvest remains
+     * the discovery path for brand-new chats.
+     */
+    void seedSideSessions(List<String> sessionIdsByRecency) {
+        if (sessionIdsByRecency == null) return;
+        java.util.Set<String> mains;
+        synchronized (mainSessions) { mains = new java.util.HashSet<>(mainSessions); }
+        List<ScopedSub> toOpen = new ArrayList<>();
+        List<String> overflow = new ArrayList<>();
+        int poolSize;
+        synchronized (scopedBySession) {
+            for (String id : sessionIdsByRecency) {
+                if (id == null || id.isEmpty() || mains.contains(id)) continue;
+                if (scopedBySession.containsKey(id)) continue;
+                if (scopedBySession.size() >= MAX_SCOPED_SUBS) {
+                    overflow.add(id);
+                    continue;
+                }
+                ScopedSub s = new ScopedSub(id);
+                scopedBySession.put(id, s);
+                toOpen.add(s);
+            }
+            poolSize = scopedBySession.size();
+        }
+        events.log("Pickup: seeded side-chat streams from the saved list — "
+                + toOpen.size() + " new, pool holds " + poolSize
+                + (overflow.isEmpty() ? "."
+                        : "; OVER CAP, not subscribed: " + overflow));
+        if (registered) {
+            for (ScopedSub s : toOpen) openScopedSubscribe(s);
+        }
+    }
+
     /** Probe: open a /chat/subscribe stream scoped to one thread session. */
     private void openScopedSubscribe(final ScopedSub sub) {
         if (sub.streamId != -1) return;
@@ -908,7 +958,7 @@ final class LinkClient {
                     ScopedSub sub;
                     synchronized (scopedBySession) {
                         sub = scopedBySession.get(evSession);
-                        if (sub == null && scopedBySession.size() < 8) {
+                        if (sub == null && scopedBySession.size() < MAX_SCOPED_SUBS) {
                             sub = new ScopedSub(evSession);
                             scopedBySession.put(evSession, sub);
                         }
@@ -1024,8 +1074,20 @@ final class LinkClient {
                             // live test: the markers arrived on THIS
                             // path, bound via session, and were read
                             // aloud as ordinary text).
+                            // v2.06 fragment-hold: recompute the
+                            // held fragment on the accumulated text;
+                            // the gate scans the text without it, so
+                            // a marker straddling a chunk boundary
+                            // holds the reply BEFORE its first half
+                            // can drain as prose.
+                            int fragStart = MarkerScan.fragmentStart(reply.text);
+                            reply.heldFragment = fragStart >= 0
+                                    ? reply.text.substring(fragStart) : null;
+                            CharSequence gateText = reply.heldFragment != null
+                                    ? reply.text.subSequence(0, fragStart)
+                                    : reply.text;
                             if (!reply.markerHeld
-                                    && WALKIE_MARKER.matcher(reply.text).find()) {
+                                    && WALKIE_MARKER.matcher(gateText).find()) {
                                 reply.markerHeld = true;
                                 events.log("Walkie marker detected in reply "
                                         + messageId + " — holding it as a"
@@ -1390,6 +1452,21 @@ final class LinkClient {
         // absorb pass at the end of the drain.
         List<Boolean> outPara = new ArrayList<>();
         String t = reply.text.toString();
+        // v2.06 fragment-hold: a non-final drain never speaks into
+        // the held fragment (it is a marker still arriving). At the
+        // final drain a fragment that never completed is logged
+        // and excluded — dropped, never spoken raw. (If the
+        // completed text replaced the streamed text and no longer
+        // ends with the fragment, the completion path in
+        // MainActivity applies the same cut.)
+        if (reply.heldFragment != null && t.endsWith(reply.heldFragment)) {
+            if (finalDrain) {
+                events.log("Held fragment never completed: "
+                        + reply.heldFragment);
+            }
+            t = t.substring(0, t.length() - reply.heldFragment.length());
+        }
+        if (finalDrain) reply.heldFragment = null;
         int i = reply.spokenUpTo;
         while (true) {
             int end = -1;

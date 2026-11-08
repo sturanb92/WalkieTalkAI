@@ -149,6 +149,8 @@ public class MonitorService extends Service {
         registerBtReceiver();
         acquireProfileProxies();
         handler.post(poll);
+        // v2.03: the Pebble bridge rides this service's liveness.
+        PebbleBridge.start(getApplicationContext());
     }
 
     @Override
@@ -176,6 +178,7 @@ public class MonitorService extends Service {
             try { if (leAudioProxy != null && Build.VERSION.SDK_INT >= 31) adapter.closeProfileProxy(22, leAudioProxy); } catch (Exception e) { /* ignore */ }
         }
         SignalHelper.cancelSignal(this);
+        PebbleBridge.stop();
         super.onDestroy();
     }
 
@@ -268,15 +271,55 @@ public class MonitorService extends Service {
     }
 
     private void refreshFromProfiles() {
+        // v2.06 staleness half: merging only ADDS, so a profile
+        // disconnect whose broadcast was missed would leave the
+        // belief (and the notification) claiming a device that is
+        // gone. Reconcile against the proxies' live lists: an
+        // address no connected profile reports is evicted. Skipped
+        // entirely when no proxy answered (a dead proxy stack must
+        // not mass-evict). Audio-route keys ("audio:…") reconcile
+        // in refreshFromAudioDevices, not here.
+        java.util.Set<String> live = new java.util.HashSet<String>();
+        boolean anyProxy = false;
         try {
-            if (a2dpProxy != null) mergeProfileDevices(a2dpProxy.getConnectedDevices());
+            if (a2dpProxy != null) {
+                java.util.List<BluetoothDevice> l = a2dpProxy.getConnectedDevices();
+                if (l != null) { anyProxy = true; collectAddrs(l, live); mergeProfileDevices(l); }
+            }
         } catch (Exception e) { /* ignore */ }
         try {
-            if (headsetProxy != null) mergeProfileDevices(headsetProxy.getConnectedDevices());
+            if (headsetProxy != null) {
+                java.util.List<BluetoothDevice> l = headsetProxy.getConnectedDevices();
+                if (l != null) { anyProxy = true; collectAddrs(l, live); mergeProfileDevices(l); }
+            }
         } catch (Exception e) { /* ignore */ }
         try {
-            if (leAudioProxy != null && Build.VERSION.SDK_INT >= 31) mergeProfileDevices(leAudioProxy.getConnectedDevices());
+            if (leAudioProxy != null && Build.VERSION.SDK_INT >= 31) {
+                java.util.List<BluetoothDevice> l = leAudioProxy.getConnectedDevices();
+                if (l != null) { anyProxy = true; collectAddrs(l, live); mergeProfileDevices(l); }
+            }
         } catch (Exception e) { /* ignore */ }
+        if (anyProxy) {
+            boolean changed = false;
+            java.util.Iterator<String> it = connectedHeadphones.keySet().iterator();
+            while (it.hasNext()) {
+                String k = it.next();
+                if (!k.startsWith("audio:") && !live.contains(k)) {
+                    it.remove();
+                    changed = true;
+                }
+            }
+            if (changed) applySignal();
+        }
+    }
+
+    private void collectAddrs(java.util.List<BluetoothDevice> devices,
+            java.util.Set<String> out) {
+        if (devices == null) return;
+        for (BluetoothDevice d : devices) {
+            try { if (d != null && d.getAddress() != null) out.add(d.getAddress()); }
+            catch (Exception e) { /* ignore */ }
+        }
     }
 
     private void mergeProfileDevices(List<BluetoothDevice> devices) {
@@ -309,7 +352,32 @@ public class MonitorService extends Service {
             java.util.Set<String> currentAudioKeys = new java.util.HashSet<String>();
             for (AudioDeviceInfo info : outs) {
                 int t = info.getType();
-                if (SignalHelper.isHeadphoneAudioType(t)) {
+                if (t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+                    // v2.06 (car-classifier pack): a SCO output is
+                    // CLASSIFIED, not assumed to be headphones — a car
+                    // kit on SCO must not post the signal, and earbuds
+                    // on SCO must not read as a car at the speech gate.
+                    SignalHelper.BtVerdict v =
+                            SignalHelper.classifyAudioOutput(info, adapter);
+                    CharSequence n = info.getProductName();
+                    SignalHelper.noteVerdict("audio:" + t + ":" + info.getId(),
+                            (n != null && n.length() > 0 ? n.toString() : "SCO device")
+                                    + " (" + SignalHelper.audioTypeName(t) + ")", v);
+                    if (v == SignalHelper.BtVerdict.CAR_OR_SPEAKER) {
+                        // Not admitted — and the key stays OUT of
+                        // currentAudioKeys, so the reconciliation
+                        // below evicts any earlier admission.
+                        continue;
+                    }
+                    // HEADPHONE or UNKNOWN: admit exactly as before
+                    // (the pack's asymmetry rule).
+                    String key = "audio:" + t + ":" + info.getId();
+                    currentAudioKeys.add(key);
+                    if (!connectedHeadphones.containsKey(key)) {
+                        connectedHeadphones.put(key, n != null && n.length() > 0 ? n.toString() : "Headphones");
+                        changed = true;
+                    }
+                } else if (SignalHelper.isHeadphoneAudioType(t)) {
                     String key = "audio:" + t + ":" + info.getId();
                     currentAudioKeys.add(key);
                     if (!connectedHeadphones.containsKey(key)) {

@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
@@ -98,6 +99,92 @@ public class SignalHelper {
         return audioDeviceType == AudioDeviceInfo.TYPE_BLE_HEADSET
                 || audioDeviceType == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
                 || audioDeviceType == AudioDeviceInfo.TYPE_HEARING_AID;
+    }
+
+    // ---- v2.06: the three-way Bluetooth classifier (car-classifier
+    // pack, Echo 2026-11-05) and the shared route belief. ONE
+    // classification feeds every consumer — the signal in
+    // MonitorService and the speech gate in MainActivity — so the
+    // two can never disagree about what a device IS. UNKNOWN stays
+    // distinct from both answers: each consumer resolves it to
+    // today's behaviour, per the pack's asymmetry rule.
+
+    public enum BtVerdict { HEADPHONE, CAR_OR_SPEAKER, UNKNOWN }
+
+    public static BtVerdict classify(BluetoothDevice device) {
+        if (device == null) return BtVerdict.UNKNOWN;
+        try {
+            BluetoothClass bc = device.getBluetoothClass();
+            if (bc == null) return BtVerdict.UNKNOWN;
+            int dc = bc.getDeviceClass();
+            if (dc == BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES
+                    || dc == BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET) {
+                return BtVerdict.HEADPHONE;
+            }
+            if (dc == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO
+                    || dc == BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE
+                    || dc == BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER
+                    || dc == BluetoothClass.Device.AUDIO_VIDEO_HIFI_AUDIO
+                    || dc == BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO
+                    || dc == BluetoothClass.Device.AUDIO_VIDEO_SET_TOP_BOX) {
+                return BtVerdict.CAR_OR_SPEAKER;
+            }
+        } catch (Exception e) {
+            // class unreadable — UNKNOWN, never a guess
+        }
+        return BtVerdict.UNKNOWN;
+    }
+
+    /** Classify an audio OUTPUT. Only Bluetooth outputs are its
+     *  business; anything else returns UNKNOWN and callers must not
+     *  treat that as a Bluetooth answer. */
+    public static BtVerdict classifyAudioOutput(AudioDeviceInfo info,
+            BluetoothAdapter adapter) {
+        if (info == null) return BtVerdict.UNKNOWN;
+        int t = info.getType();
+        if (t == AudioDeviceInfo.TYPE_BLE_HEADSET
+                || t == AudioDeviceInfo.TYPE_HEARING_AID) {
+            return BtVerdict.HEADPHONE;
+        }
+        if (t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                || t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) {
+            try {
+                String addr = info.getAddress();
+                if (addr != null && addr.length() > 0 && adapter != null) {
+                    return classify(adapter.getRemoteDevice(addr));
+                }
+            } catch (Exception e) {
+                // resolution failed — UNKNOWN
+            }
+            return BtVerdict.UNKNOWN;
+        }
+        return BtVerdict.UNKNOWN;
+    }
+
+    // Verdict-change logging (the pack's evidence requirement): one
+    // line per verdict CHANGE per device, written to the app log at
+    // the point of classification, so the next disagreement is
+    // diagnosable from the log alone.
+    private static final java.util.Map<String, BtVerdict> LAST_VERDICT =
+            new java.util.HashMap<String, BtVerdict>();
+
+    public static void noteVerdict(String key, String label, BtVerdict v) {
+        if (key == null || v == null) return;
+        synchronized (LAST_VERDICT) {
+            if (LAST_VERDICT.get(key) == v) return;
+            LAST_VERDICT.put(key, v);
+        }
+        try {
+            LogStore.appendLine("BT classify: " + label + " → " + v);
+        } catch (Exception e) { /* logging is best-effort */ }
+    }
+
+    static String audioTypeName(int t) {
+        if (t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return "SCO";
+        if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) return "A2DP";
+        if (t == AudioDeviceInfo.TYPE_BLE_HEADSET) return "BLE";
+        if (t == AudioDeviceInfo.TYPE_HEARING_AID) return "HEARING_AID";
+        return "type " + t;
     }
 
     public static String safeName(BluetoothDevice device) {

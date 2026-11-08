@@ -113,6 +113,7 @@ public class MainActivity extends Activity {
     Row rowHwKeys;
     Row rowShareLog;
     Row rowProbeThread;
+    Row rowPebbleBridge;
     // v1.77 chat section: threads panel, per-thread transcripts,
     // session-targeted sends, per-thread speech mode.
     static final String HOME_THREAD = "__home__";
@@ -652,6 +653,25 @@ public class MainActivity extends Activity {
             @Override public void onClick(android.view.View v) { shareLogFile(); }
         });
         root.addView(rowShareLog.box);
+
+        // v2.04: the Pebble bridge token must be readable by the
+        // owner at setup time (it goes into the watchapp's settings
+        // once). The row shows it; tapping copies it.
+        rowPebbleBridge = makeRow("Pebble bridge token", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                String t = PebbleBridge.token(MainActivity.this);
+                android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                        getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("pebble-bridge-token", t));
+                }
+                android.widget.Toast.makeText(MainActivity.this,
+                        "Bridge token copied", android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
+        rowPebbleBridge.state.setText(PebbleBridge.token(this));
+        rowPebbleBridge.state.setTextSize(10);
+        root.addView(rowPebbleBridge.box);
 
         // v1.76: thread-send probe (chat-section Phase 0). Lands
         // in DIAGNOSTICS via the reparent pass's else branch.
@@ -1897,6 +1917,10 @@ public class MainActivity extends Activity {
                 reconnectAttempts = 0;
                 startKeepAlive();
                 LinkHolder.client = linkClient;
+                // v2.06 pickup: subscribe to the known lane chats
+                // deterministically from the persisted list, not
+                // on stream announcements.
+                linkClient.seedSideSessions(sideSessionsByRecency());
                 ui.post(new Runnable() {
                     @Override public void run() {
                         if (gen != linkGeneration || destroyed) return;
@@ -2638,6 +2662,9 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
         try { stopService(new Intent(this, SpeakService.class)); } catch (Exception ignored) {}
         pendingSpeech.setLength(0);
+        // v2.06: queued phrases die with the stop, same as queued
+        // sentences always have.
+        clearPhraseQueue("speech stopped");
     }
 
     /** "Shut up" proper (v1.72 fix): stop current speech AND latch
@@ -2654,9 +2681,10 @@ public class MainActivity extends Activity {
 
     // ---------- v1.72 phrase bank: triggers, markers, UI ----------
 
+    // v2.06: the pattern lives in MarkerScan, shared with
+    // LinkClient — one definition, no sync-by-comment.
     private static final java.util.regex.Pattern WALKIE_MARKER =
-            java.util.regex.Pattern.compile(
-                    "\\[\\[walkie:(phrase|say|sfx|bank_add|bank_remove)=([^\\]]+)\\]\\]");
+            MarkerScan.PATTERN;
 
     /** A phrase/say marker makes the whole reply a control
      *  message: fire the phrase, never read the reply out.
@@ -2725,6 +2753,18 @@ public class MainActivity extends Activity {
      *  Adds go through PhraseBank.put — never pierce entries;
      *  pierce stays Stuart's design call. */
     String applyBankMarkers(String text) {
+        // v2.06 fragment-hold: a completed reply that still ends in
+        // an unterminated marker fragment (a generation cut off
+        // mid-marker) gets the tail cut HERE — this pass runs first
+        // in every completion chain, so no later pass can speak or
+        // show the fragment raw. Logged, never silently dropped.
+        if (text != null) {
+            int fs = MarkerScan.fragmentStart(text);
+            if (fs >= 0) {
+                log("Held fragment never completed: " + text.substring(fs));
+                text = text.substring(0, fs);
+            }
+        }
         if (text == null || !text.contains("[[walkie:bank_")) return text;
         java.util.regex.Matcher m = WALKIE_MARKER.matcher(text);
         StringBuffer out = new StringBuffer();
@@ -2792,6 +2832,101 @@ public class MainActivity extends Activity {
                 "phrase '" + e.trigger + "'");
     }
 
+    // ---------- v2.06 speech queue (Stuart's ruling) ----------
+    // A say/phrase arriving while the walkie speaks used to enter
+    // speakWithMode with flush=true and CUT the playing set (or
+    // collide with it). Now non-pierce phrase speech queues FIFO
+    // and plays in turn. The queue changes WHEN, never WHETHER:
+    // the mode gates are checked on arrival AND again at play
+    // time, so a queued item still dies at any gate it fails.
+    // Pierce items (the "Hey, Stuart?" summons) bypass the queue —
+    // the doorbell keeps its immediacy. Skill XP announcements
+    // ride the same queue (they enter through speakPhraseText).
+    private static final class PhraseItem {
+        final String text; final boolean pierce; final String what;
+        PhraseItem(String text, boolean pierce, String what) {
+            this.text = text; this.pierce = pierce; this.what = what;
+        }
+    }
+    private static final int PHRASE_QUEUE_CAP = 8;
+    private final java.util.ArrayDeque<PhraseItem> phraseQueue =
+            new java.util.ArrayDeque<>();
+    private int phraseDrainChecks = 0;
+    private final Runnable phraseDrainCheck = new Runnable() {
+        @Override public void run() {
+            maybeDrainPhraseQueue();
+            // Backstop for speech paths whose completions land
+            // outside this activity (the Repeat service): re-check
+            // while items wait and speech continues, bounded.
+            synchronized (phraseQueue) {
+                if (!phraseQueue.isEmpty()
+                        && (SpeechState.speaking
+                                || SpeechFocus.hasLiveUtterances())
+                        && phraseDrainChecks < 30) {
+                    phraseDrainChecks++;
+                    ui.postDelayed(this, 2000);
+                } else {
+                    phraseDrainChecks = 0;
+                }
+            }
+        }
+    };
+
+    private void maybeDrainPhraseQueue() {
+        PhraseItem item;
+        synchronized (phraseQueue) {
+            if (phraseQueue.isEmpty()) return;
+            if (SpeechState.speaking
+                    || SpeechFocus.hasLiveUtterances()) return;
+            item = phraseQueue.poll();
+        }
+        playPhraseItem(item);
+    }
+
+    private void playPhraseItem(PhraseItem item) {
+        // Gates re-checked at PLAY time — a mode change while the
+        // item waited decides its fate, per the ruling.
+        if (!item.pierce) {
+            if (speechMode() == MODE_SHUTUP) {
+                log("Queued phrase dropped — Shut up mode ("
+                        + item.what + ").");
+                maybeDrainPhraseQueue();
+                return;
+            }
+            if (SpeechState.isMuted()) {
+                log("Queued phrase dropped — silenced ("
+                        + item.what + ").");
+                maybeDrainPhraseQueue();
+                return;
+            }
+        }
+        speakPhraseNow(item.text, item.what, true);
+    }
+
+    private void speakPhraseNow(final String speak, String what,
+            boolean fromQueue) {
+        log("Speaking " + what + (fromQueue ? " (from queue)" : "")
+                + ": \"" + speak + "\"");
+        ui.post(new Runnable() {
+            @Override public void run() {
+                // v1.94 (Stuart, 2026-10-28): the v1.74 silent
+                // lead-in before phrases is REMOVED with every other
+                // inserted beat — forced delays made readouts
+                // impractical. On a car connection the set-start
+                // sacrifice inside speakWithMode is the phrase's
+                // only protection, as for any other set.
+                speakWithMode(speak, true, mainProfile(), true, true);
+            }
+        });
+    }
+
+    private void clearPhraseQueue(String why) {
+        int n;
+        synchronized (phraseQueue) { n = phraseQueue.size(); phraseQueue.clear(); }
+        if (n > 0) log("Phrase queue cleared (" + why + ") — "
+                + n + " item(s) dropped.");
+    }
+
     void speakPhraseText(final String speak, boolean pierce, String what) {
         if (speak == null || speak.trim().isEmpty()) return;
         if (!pierce) {
@@ -2804,18 +2939,30 @@ public class MainActivity extends Activity {
                 return;
             }
         }
-        log("Speaking " + what + ": \"" + speak + "\"");
-        ui.post(new Runnable() {
-            @Override public void run() {
-                // v1.94 (Stuart, 2026-10-28): the v1.74 silent
-                // lead-in before phrases is REMOVED with every other
-                // inserted beat — forced delays made readouts
-                // impractical. On a car connection the set-start
-                // sacrifice inside speakWithMode is the phrase's
-                // only protection, as for any other set.
-                speakWithMode(speak, true, mainProfile(), true, true);
+        if (pierce) {
+            speakPhraseNow(speak, what, false);
+            return;
+        }
+        // Queue behind anything already waiting or playing (strict
+        // FIFO); when idle, the drain below speaks it at once.
+        synchronized (phraseQueue) {
+            if (phraseQueue.size() >= PHRASE_QUEUE_CAP) {
+                log("Phrase queue full — dropped (" + what + "): \""
+                        + speak + "\"");
+                return;
             }
-        });
+            boolean busy = SpeechState.speaking
+                    || SpeechFocus.hasLiveUtterances();
+            if (busy || !phraseQueue.isEmpty()) {
+                phraseQueue.add(new PhraseItem(speak, false, what));
+                log("Phrase queued (" + what + ") — will speak in"
+                        + " turn: \"" + speak + "\"");
+                phraseDrainChecks = 0;
+                ui.postDelayed(phraseDrainCheck, 2000);
+                return;
+            }
+        }
+        speakPhraseNow(speak, what, false);
     }
 
     /** Console PHRASE BANK card: one row per entry (tap = test-
@@ -3196,6 +3343,28 @@ public class MainActivity extends Activity {
     long lastRegistrySaveMs = 0;
     private final java.util.Map<String, Long> sideSessionSeen =
             new java.util.HashMap<>();
+
+    /** v2.06: side session ids ordered most-recently-seen first
+     *  (sessions with no seen stamp keep discovery order, last) —
+     *  the seed order for the scoped-subscribe pool. */
+    java.util.List<String> sideSessionsByRecency() {
+        java.util.List<String> ids;
+        final java.util.Map<String, Long> seen = new java.util.HashMap<>();
+        synchronized (sideSessions) {
+            ids = new java.util.ArrayList<>(sideSessions.keySet());
+        }
+        synchronized (sideSessionSeen) { seen.putAll(sideSessionSeen); }
+        java.util.Collections.sort(ids, new java.util.Comparator<String>() {
+            @Override public int compare(String a, String b) {
+                Long ta = seen.get(a), tb = seen.get(b);
+                if (ta == null && tb == null) return 0;
+                if (ta == null) return 1;
+                if (tb == null) return -1;
+                return tb.compareTo(ta);
+            }
+        });
+        return ids;
+    }
     private android.widget.LinearLayout sideChatsBox;
     private String appliedProfileKey = "main";
 
@@ -5355,13 +5524,30 @@ public class MainActivity extends Activity {
             android.media.AudioManager am = (android.media.AudioManager)
                     getSystemService(Context.AUDIO_SERVICE);
             if (am == null) return false;
+            android.bluetooth.BluetoothAdapter adapter =
+                    android.bluetooth.BluetoothAdapter.getDefaultAdapter();
             android.media.AudioDeviceInfo[] outs =
                     am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS);
             for (android.media.AudioDeviceInfo d : outs) {
-                if (d.isSink() && d.getType()
-                        == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
-                    return true;
+                if (!d.isSink() || d.getType()
+                        != android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+                    continue;
                 }
+                // v2.06 (car-classifier pack): classify the SCO sink
+                // instead of treating every SCO sink as a car — the
+                // Clip1 earbud presents as SCO and was paying the
+                // sacrifice + reading as a car. HEADPHONE keeps
+                // scanning; CAR_OR_SPEAKER answers true; UNKNOWN
+                // keeps today's behaviour (true).
+                SignalHelper.BtVerdict v =
+                        SignalHelper.classifyAudioOutput(d, adapter);
+                CharSequence n = d.getProductName();
+                SignalHelper.noteVerdict(
+                        "audio:" + d.getType() + ":" + d.getId(),
+                        (n != null && n.length() > 0 ? n.toString() : "SCO device")
+                                + " (SCO)", v);
+                if (v == SignalHelper.BtVerdict.HEADPHONE) continue;
+                return true;
             }
         } catch (Exception e) { /* classification is best-effort */ }
         return false;
@@ -5424,6 +5610,7 @@ public class MainActivity extends Activity {
                                                 // v1.50: focus release is
                                                 // anchored to completions.
                                                 SpeechFocus.utteranceFinished(utteranceId);
+                                                maybeDrainPhraseQueue();
                                             }
                                             @Override public void onError(String utteranceId) {
                                                 // v1.37: synthesis failures were
@@ -5433,6 +5620,7 @@ public class MainActivity extends Activity {
                                                 SpeechState.stop();
                                                 lastSpeechEndMs = System.currentTimeMillis();
                                                 SpeechFocus.utteranceFinished(utteranceId);
+                                                maybeDrainPhraseQueue();
                                             }
                                             @Override public void onStop(String utteranceId,
                                                     boolean interrupted) {
@@ -5442,6 +5630,7 @@ public class MainActivity extends Activity {
                                                 SpeechState.stop();
                                                 lastSpeechEndMs = System.currentTimeMillis();
                                                 SpeechFocus.utteranceFinished(utteranceId);
+                                                maybeDrainPhraseQueue();
                                             }
                                         });
                                 // Route speech explicitly to media (car BT
@@ -5611,6 +5800,8 @@ public class MainActivity extends Activity {
                             log("Reply playback finished.");
                             mp.release();
                             if (player == mp) player = null;
+                            // v2.06: a queued phrase plays next.
+                            maybeDrainPhraseQueue();
                         }
                     });
                     player.prepare();

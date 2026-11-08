@@ -29,6 +29,36 @@ public class TalkService extends Service {
     private static final String CHANNEL = "widget_talk";
     private static final int NOTIF_ID = 3002;
 
+    // v2.03: explicit start/stop for the Pebble bridge. A dropped or
+    // duplicated watch message must never TOGGLE the recorder (a lost
+    // STOP against a toggle would START a recording), so the bridge
+    // gets idempotent actions: START while recording and STOP while
+    // idle are logged no-ops. The legacy widget path sends no action
+    // and keeps its toggle behaviour.
+    public static final String ACTION_TALK_START = "com.stuart.walkietalkie.TALK_START";
+    public static final String ACTION_TALK_STOP = "com.stuart.walkietalkie.TALK_STOP";
+
+    public static void startTalk(Context ctx) {
+        Intent i = new Intent(ctx, TalkService.class);
+        i.setAction(ACTION_TALK_START);
+        startSvc(ctx, i);
+    }
+
+    public static void stopTalk(Context ctx) {
+        Intent i = new Intent(ctx, TalkService.class);
+        i.setAction(ACTION_TALK_STOP);
+        startSvc(ctx, i);
+    }
+
+    private static void startSvc(Context ctx, Intent i) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
+            else ctx.startService(i);
+        } catch (Exception e) {
+            LogStore.appendLine("TalkService start failed: " + e.getMessage());
+        }
+    }
+
     private static volatile boolean recording = false;
     // v1.49 recorder instrumentation (parity with MainActivity):
     // every read() counted, and stops are logged to the shared log —
@@ -63,7 +93,25 @@ public class TalkService extends Service {
         // path returned without it). The notification is replaced by
         // the recording state below where applicable.
         startAsForeground();
+        String act = intent != null ? intent.getAction() : null;
+        boolean wantStart = ACTION_TALK_START.equals(act);
+        boolean wantStop = ACTION_TALK_STOP.equals(act);
+        if (wantStop) {
+            if (recording) {
+                stopRecordingAndSend();
+            } else {
+                LogStore.appendLine("Talk STOP ignored — not recording [bridge].");
+                stopSelf();
+            }
+            return START_NOT_STICKY;
+        }
         if (recording) {
+            if (wantStart) {
+                // Idempotent no-op; the running instance keeps recording.
+                LogStore.appendLine("Talk START ignored — already recording [bridge].");
+                return START_NOT_STICKY;
+            }
+            // No action = the legacy widget toggle.
             stopRecordingAndSend();
             return START_NOT_STICKY;
         }
