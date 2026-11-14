@@ -114,6 +114,7 @@ public class MainActivity extends Activity {
     Row rowShareLog;
     Row rowProbeThread;
     Row rowPebbleBridge;
+    Row rowRemoteBridge;
     // v1.77 chat section: threads panel, per-thread transcripts,
     // session-targeted sends, per-thread speech mode.
     static final String HOME_THREAD = "__home__";
@@ -672,6 +673,41 @@ public class MainActivity extends Activity {
         rowPebbleBridge.state.setText(PebbleBridge.token(this));
         rowPebbleBridge.state.setTextSize(10);
         root.addView(rowPebbleBridge.box);
+
+        // v2.08: the OTHER direction's token — the Remote Bridge
+        // companion's token, pasted here once, gates the walkie's
+        // state emit to the companion (47811/bridge/walkie-status).
+        // Tap pastes from the clipboard; the row shows set/unset,
+        // never the token itself.
+        rowRemoteBridge = makeRow("Remote Bridge token", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                        getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                CharSequence clip = null;
+                try {
+                    if (cm != null && cm.getPrimaryClip() != null
+                            && cm.getPrimaryClip().getItemCount() > 0) {
+                        clip = cm.getPrimaryClip().getItemAt(0).getText();
+                    }
+                } catch (Exception ignored) {}
+                String v2 = clip == null ? "" : clip.toString().trim();
+                if (v2.isEmpty()) {
+                    android.widget.Toast.makeText(MainActivity.this,
+                            "Copy the Remote Bridge token first, then tap",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                prefs.edit().putString(WatchStatusEmit.PREF_RB_TOKEN, v2).apply();
+                rowRemoteBridge.state.setText("set — tap to replace");
+                android.widget.Toast.makeText(MainActivity.this,
+                        "Remote Bridge token saved — watch face will mirror the walkie",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                log("Remote Bridge token pasted (watch status emit on).");
+            }
+        });
+        rowRemoteBridge.state.setText(WatchStatusEmit.token(this).isEmpty()
+                ? "not set — tap to paste" : "set — tap to replace");
+        root.addView(rowRemoteBridge.box);
 
         // v1.76: thread-send probe (chat-section Phase 0). Lands
         // in DIAGNOSTICS via the reparent pass's else branch.
@@ -2631,6 +2667,10 @@ public class MainActivity extends Activity {
             ringInner.setBackground(ringDrawable(0x00000000, ringStrokeIn, 2, null));
             ringCore.setBackground(core);
         }
+        // v2.08: mirror the display state to the Remote Bridge
+        // companion for his watch face (debounced at the source;
+        // off entirely until he pastes the companion's token).
+        WatchStatusEmit.onState(this, word);
     }
 
     void toggleSpeakerOverride() {
@@ -4143,8 +4183,13 @@ public class MainActivity extends Activity {
             // recording, Alli is definitionally not speaking — clear
             // the gate now instead of at the 5-minute watchdog.
             SpeechState.reset();
+            // v2.09: the reset stays (his words must not be eaten),
+            // but it no longer declares silence — the guard keeps
+            // dropping the engines' tail and any sentence that
+            // starts inside the window.
+            SpeechState.noteRecordStartReset();
             log("Recording start — Alli's speech stopped so you can talk over her.");
-            log("SpeechState reset at record start — speaking gate cleared.");
+            log("SpeechState reset at record start — speaking gate cleared (guard armed).");
         }
         try {
             int rate = 16000;
@@ -4185,11 +4230,11 @@ public class MainActivity extends Activity {
                         recReads++;
                         if (n > 0) {
                             recReadBytes += n;
-                            if (SpeechState.speaking) recDroppedBytes += n;
+                            if (SpeechState.sounding()) recDroppedBytes += n;
                         } else if (n < 0) {
                             recErrReads++;
                         }
-                        if (n > 0 && !SpeechState.speaking) {
+                        if (n > 0 && !SpeechState.sounding()) {
                             synchronized (pcmBuffer) { pcmBuffer.write(buf, 0, n); }
                             for (int i = 0; i + 1 < n; i += 2) {
                                 int s = (buf[i] & 0xff) | (buf[i + 1] << 8);

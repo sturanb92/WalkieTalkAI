@@ -4,7 +4,8 @@ set -e
 export JAVA_HOME=~/jdk
 export PATH=~/jdk/bin:$PATH
 SDK=~/android-sdk
-BT=$SDK/build-tools/34.0.0
+BT=$SDK/build-tools/37.0.0
+echo "== pipeline: $BT | zipalign -P 16 -f 4 | dex zip timestamp fixed 1980-01-01 (Decision 4 pass) =="
 AJAR=$SDK/platforms/android-34/android.jar
 cd "$(dirname "$0")"
 rm -rf build
@@ -31,12 +32,18 @@ cp build/base.apk build/unsigned.apk
 cd build
 python3 - <<'EOF'
 import zipfile
-z = zipfile.ZipFile("unsigned.apk", "a", zipfile.ZIP_DEFLATED)
-z.write("dex/classes.dex", "classes.dex")
+# Fixed ZipInfo timestamp (zip epoch) -- Decision 4: zipfile's default
+# stamps the dex file's mtime, which differs between any two builds.
+ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
+data = open("dex/classes.dex", "rb").read()
+info = zipfile.ZipInfo("classes.dex", date_time=ZIP_EPOCH)
+info.compress_type = zipfile.ZIP_DEFLATED
+z = zipfile.ZipFile("unsigned.apk", "a")
+z.writestr(info, data)
 z.close()
 EOF
 cd ..
-$BT/zipalign -f 4 build/unsigned.apk build/aligned.apk
+$BT/zipalign -P 16 -f 4 build/unsigned.apk build/aligned.apk
 $BT/apksigner sign --ks keystore.jks --ks-pass "pass:$KS_PASS" \
     --key-pass "pass:$KS_PASS" --ks-key-alias walkie \
     --out build/walkietalkie.apk build/aligned.apk

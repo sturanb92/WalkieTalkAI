@@ -69,6 +69,12 @@ public class SpeechState {
     public static synchronized void stop() {
         if (active > 0) active--;
         speaking = active > 0;
+        // v2.09 (the Nov 9-10 feedback loop): the counter hitting
+        // zero is a LOGICAL event; the sound itself tails off after
+        // it (route latency, engine buffers, the gap before the next
+        // queued sentence). Recorders must keep dropping through the
+        // tail, so every natural end of speech arms the guard.
+        if (!speaking) armGuard(GUARD_TAIL_MS);
         rearmWatchdog();
     }
 
@@ -76,6 +82,37 @@ public class SpeechState {
         active = 0;
         speaking = false;
         HANDLER.removeCallbacks(WATCHDOG);
+    }
+
+    // ---- v2.09: acoustic guard ------------------------------------
+    // The mic-drop gate used to trust the speaking counter alone.
+    // Two Nov 9-10 failures share one shape: speech SOUNDED while
+    // the counter read false — the record-start reset (v1.94, kept:
+    // it exists so Stuart's own interrupting words are not eaten)
+    // cleared the gate while engine audio was still tailing, and
+    // sentence gaps inside one reply opened capture windows. The
+    // guard is a time window, not a counter: while it runs, the
+    // recorders drop audio no matter what the counter says.
+    private static final long GUARD_TAIL_MS = 1200;
+    private static final long GUARD_RESET_MS = 900;
+    private static volatile long guardUntilMs = 0;
+
+    private static void armGuard(long ms) {
+        long until = android.os.SystemClock.elapsedRealtime() + ms;
+        if (until > guardUntilMs) guardUntilMs = until;
+    }
+
+    /** Arm the guard after a record-start reset: engines were just
+     *  stopped by Stuart's interrupt, but their tail is real sound. */
+    public static void noteRecordStartReset() {
+        armGuard(GUARD_RESET_MS);
+    }
+
+    /** True while speech is playing OR inside its guard tail.
+     *  Recorders drop audio while this reads true. */
+    public static boolean sounding() {
+        return speaking
+                || android.os.SystemClock.elapsedRealtime() < guardUntilMs;
     }
 
     // v1.72: the silence latch (the "shut up" fix). Interrupting

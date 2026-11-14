@@ -176,7 +176,10 @@ public class TalkService extends Service {
                 // this whole capture as "while speaking" (the
                 // 2026-10-28 failure: two notes eaten, kept=0 B).
                 SpeechState.reset();
-                LogStore.appendLine("SpeechState reset at widget record start — speaking gate cleared.");
+                // v2.09: guard the tail (see MainActivity) — the
+                // reset clears the counter, not the sound.
+                SpeechState.noteRecordStartReset();
+                LogStore.appendLine("SpeechState reset at widget record start — speaking gate cleared (guard armed).");
             }
             int rate = 16000;
             int minBuf = AudioRecord.getMinBufferSize(rate,
@@ -205,7 +208,9 @@ public class TalkService extends Service {
                             else if (n < 0) errReads++;
                             // Drop Alli's own playback from the capture
                             // while speech is playing (change-list item 1).
-                            if (n > 0 && !SpeechState.speaking) {
+                            // v2.09: sounding() also covers the guard
+                            // tail after speech ends or is reset.
+                            if (n > 0 && !SpeechState.sounding()) {
                                 synchronized (pcmBuffer) { pcmBuffer.write(buf, 0, n); }
                             } else if (n > 0) {
                                 droppedBytes += n;

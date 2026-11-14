@@ -14,6 +14,16 @@ public class SpeechText {
     public static String clean(String text) {
         if (text == null) return null;
         String s = text;
+        // v2.09 (Stuart, 2026-11-10): machine tokens are never
+        // speech. Replies can carry bracketed control spans — the
+        // options-widget token [[hatch_widget:widget-<uuid>]] was
+        // read aloud as random-sounding values because cleanup had
+        // no rule for it. Strip every [[...]] span, an unterminated
+        // trailing span (a token straddling a stream chunk), and an
+        // orphan "]]" left when a chunk split a token in two.
+        s = s.replaceAll("\\[\\[[^\\]]*\\]\\]", " ");
+        s = s.replaceAll("\\[\\[[^\\]]*$", " ");
+        s = s.replace("]]", " ");
         // Markdown links: [label](url) -> label
         s = s.replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1");
         // Bare URLs are unpronounceable; drop them.
