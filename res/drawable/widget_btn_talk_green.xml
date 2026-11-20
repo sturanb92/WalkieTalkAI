@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Talk hero button, green theme (v2.14). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:startColor="#FF539467"
+        android:endColor="#FF286E3D"
+        android:angle="0" />
+    <stroke android:width="1dp" android:color="#FFA3E5B8" />
+    <corners android:radius="16dp" />
+</shape>

@@ -1,6 +1,10 @@
 package com.stuart.walkietalkie;
 
 import android.accessibilityservice.AccessibilityService;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioManager;
@@ -38,10 +42,47 @@ public class WalkieKeyService extends AccessibilityService {
         }
     };
 
+    // v2.14 (Stuart): while the keys are live, a persistent
+    // status notification says so — outside the app there was no
+    // way to tell whether the volume keys were walkie keys or
+    // volume. The shade entry is the reliable surface (One UI
+    // may hide persistent status-bar icons).
+    private static final String KEYS_CHANNEL = "keys_status";
+    private static final int KEYS_NOTIF_ID = 7304;
+
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         handler = new Handler(Looper.getMainLooper());
+        postKeysStatus();
+    }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        cancelKeysStatus();
+        return super.onUnbind(intent);
+    }
+
+    @Override
+    public void onDestroy() {
+        cancelKeysStatus();
+        super.onDestroy();
+    }
+
+    private void postKeysStatus() {
+        // v2.21 (Stuart: "too many ongoing notifications"): the
+        // keys status row is gone — the state lives on the
+        // app’s KEYS chip. This call now only clears a row an
+        // older build may have left behind.
+        cancelKeysStatus();
+    }
+
+    private void cancelKeysStatus() {
+        try {
+            NotificationManager nm = (NotificationManager)
+                    getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(KEYS_NOTIF_ID);
+        } catch (Exception e) { /* nothing to clean */ }
     }
 
     @Override
@@ -127,6 +168,7 @@ public class WalkieKeyService extends AccessibilityService {
 
     private void startSpeakService() {
         Intent svc = new Intent(this, SpeakService.class);
+        svc.putExtra(SpeakService.EXTRA_SOURCE, "vol-up");
         try {
             if (Build.VERSION.SDK_INT >= 26) {
                 startForegroundService(svc);

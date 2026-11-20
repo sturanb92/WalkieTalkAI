@@ -370,8 +370,8 @@ final class LinkClient {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(apiRoot + "/fetch_vms").openConnection();
             c.setRequestMethod("GET");
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(15000);
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(8000);
             c.setRequestProperty("Authorization", "Bearer " + accessToken);
             c.setRequestProperty("X-API-Version", "1.0.0");
             c.setRequestProperty("User-Agent", "musegadget/" + version + " (Android)");
@@ -416,8 +416,8 @@ final class LinkClient {
             HttpURLConnection c = (HttpURLConnection) new URL(apiRoot + "/device_token/refresh").openConnection();
             c.setRequestMethod("POST");
             c.setDoOutput(true);
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(15000);
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(8000);
             c.setRequestProperty("Authorization", "Bearer hatch_refresh:" + raw);
             c.setRequestProperty("Content-Type", "application/json");
             c.setRequestProperty("User-Agent", "musegadget/" + version + " (Android)");

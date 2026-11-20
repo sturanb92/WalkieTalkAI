@@ -84,7 +84,7 @@
             android:id="@+id/btn_widget_repeat"
             android:layout_width="0dp"
             android:layout_height="48dp"
-            android:layout_marginEnd="4dp"
+            android:layout_marginEnd="3dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn"
             android:gravity="center"
@@ -93,14 +93,31 @@
             android:textSize="13.5sp" />
 
         <TextView
-            android:id="@+id/btn_widget_token"
+            android:id="@+id/btn_widget_mode"
             android:layout_width="0dp"
             android:layout_height="48dp"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_btn"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:singleLine="true"
+            android:text="Mode"
+            android:textColor="#EDE7F6"
+            android:textSize="13.5sp" />
+
+        <TextView
+            android:id="@+id/btn_widget_speaker"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="3dp"
             android:layout_weight="1"
             android:background="@drawable/widget_btn"
             android:gravity="center"
-            android:text="Tokens"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:text="Speaker"
             android:textColor="#EDE7F6"
             android:textSize="13.5sp" />
     </LinearLayout>

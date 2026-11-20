@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPEAKING field, teal theme (v2.14). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="75%p"
+        android:centerX="0.5"
+        android:centerY="0.3"
+        android:startColor="#0D636C"
+        android:centerColor="#0F272D"
+        android:endColor="#071113" />
+    <stroke android:width="1dp" android:color="#80569F93" />
+    <corners android:radius="24dp" />
+</shape>

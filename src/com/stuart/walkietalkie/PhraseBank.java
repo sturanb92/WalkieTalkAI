@@ -19,8 +19,6 @@ import java.util.List;
  *   [[walkie:phrase=<trigger>]]            speak the entry
  *   [[walkie:phrase=<trigger>|<subject>]]  speak it with a subject
  *   [[walkie:say=<text>]]                  speak arbitrary text
- *   [[walkie:sfx=habitica_score]]         soft chime, no speech
- *   [[walkie:sfx=habitica_level_up]]      flourish, no speech
  *   [[walkie:bank_add=<trigger>|<text>]]  add/replace an entry (v1.73)
  *   [[walkie:bank_remove=<trigger>]]      remove an entry (v1.73)
  * A reply carrying a phrase/say marker is a control message: the
@@ -61,7 +59,9 @@ final class PhraseBank {
 
     private static List<Entry> seeds() {
         List<Entry> s = new ArrayList<>();
-        s.add(new Entry("hey_stuart", "Hey, Stuart?", SFX_NONE, true));
+        // v2.14: universal seed \u2014 no entry names a person;
+        // existing installs keep their stored bank untouched.
+        s.add(new Entry("summons", "Hey \u2014 are you there?", SFX_NONE, true));
         s.add(new Entry("ready", "Ready.", SFX_NONE, false));
         s.add(new Entry("im_done", "I'm done.", SFX_NONE, false));
         s.add(new Entry("need_you", "Need you.", SFX_NONE, false));
@@ -73,9 +73,6 @@ final class PhraseBank {
         s.add(new Entry("all_set", "All set.", SFX_NONE, false));
         s.add(new Entry("your_turn", "Your turn.", SFX_NONE, false));
         s.add(new Entry("its_here", "It's here.", SFX_NONE, false));
-        // Habitica-bound SFX-only entries: no speech, sound only.
-        s.add(new Entry("habitica_score", "", SFX_CHIME, false));
-        s.add(new Entry("habitica_level_up", "", SFX_FLOURISH, false));
         return s;
     }
 
@@ -96,7 +93,7 @@ final class PhraseBank {
                 }
             } catch (Exception ignored) {}
         }
-        if (out.isEmpty()) {
+        if (out.isEmpty() && !prefs.contains(PREF_KEY)) {
             out = seeds();
             save(ctx, out);
         }
@@ -153,7 +150,8 @@ final class PhraseBank {
     static synchronized int remove(Context ctx, String trigger) {
         String t = normalize(trigger);
         if (t.isEmpty()) return 0;
-        if (t.equals("hey_stuart") || t.equals("habitica_score")
+        if (t.equals("hey_stuart") || t.equals("summons")
+                || t.equals("habitica_score")
                 || t.equals("habitica_level_up")) return -1;
         List<Entry> all = load(ctx);
         boolean changed = false;

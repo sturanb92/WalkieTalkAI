@@ -34,7 +34,7 @@ public class SpeechState {
     // effort by design — TTS voice/profile state is engine-global,
     // so back-to-back sets from different chats can race the label
     // the same way they race the voice (the known class).
-    public static volatile String speakerLabel = "Alli";
+    public static volatile String speakerLabel = "Muse";
 
     public static void setSpeakerLabel(String name) {
         if (name != null && !name.isEmpty()) speakerLabel = name;
@@ -82,6 +82,19 @@ public class SpeechState {
         active = 0;
         speaking = false;
         HANDLER.removeCallbacks(WATCHDOG);
+    }
+
+    /** v2.11 (the Repeat fix): a speech path is being DESTROYED
+     *  mid-play. Balance the counter exactly like stop(), but do
+     *  not trust the bare tail guard: the destroyed engine's sound
+     *  can outlive the destruction seam, so the guard covers the
+     *  play's plausible remaining life (coverMs) instead. The
+     *  destruction itself is the caller's to log. */
+    public static synchronized void stopAfterDestroy(long coverMs) {
+        if (active > 0) active--;
+        speaking = active > 0;
+        if (!speaking) armGuard(Math.max(GUARD_TAIL_MS, coverMs));
+        rearmWatchdog();
     }
 
     // ---- v2.09: acoustic guard ------------------------------------

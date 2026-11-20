@@ -13,6 +13,7 @@ public class RepeatReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (intent == null || !ACTION_REPEAT.equals(intent.getAction())) return;
         Intent svc = new Intent(context, SpeakService.class);
+        svc.putExtra(SpeakService.EXTRA_SOURCE, "widget");
         try {
             if (Build.VERSION.SDK_INT >= 26) {
                 context.startForegroundService(svc);

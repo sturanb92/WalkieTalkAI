@@ -115,6 +115,38 @@ public class MainActivity extends Activity {
     Row rowProbeThread;
     Row rowPebbleBridge;
     Row rowRemoteBridge;
+    // v2.12: SETUP CHECKLIST rows (live state + deep links).
+    Row rowAgentName;
+    LinearLayout cardDeepView;
+    LinearLayout provBox;
+    LinearLayout diagBox;
+    Row rowTheme;
+    Row rowCheckSpeaker;
+    Row rowCheckHeadphones;
+    Row rowCheckDismiss;
+    TextView checkStepLabel;
+    int lastCheckStep = -2;
+    boolean checklistSurfaced = false;
+    int ringSizePx = 0;
+    android.widget.FrameLayout wizardRoot;
+    LinearLayout wizContent;
+    TextView wizTitle;
+    TextView wizBody;
+    TextView wizState;
+    TextView wizBackBtn;
+    TextView wizNextBtn;
+    TextView wizLaterBtn;
+    int wizardStep = 0;
+    boolean wizardShown = false;
+    String appTitleVer = "";
+    Row rowCheckConn;
+    Row rowCheckMic;
+    Row rowCheckKeys;
+    Row rowCheckBattery;
+    Row rowCheckNotif;
+    Row rowCheckWidget;
+    Row rowCheckEngine;
+    Row rowCheckTest;
     // v1.77 chat section: threads panel, per-thread transcripts,
     // session-targeted sends, per-thread speech mode.
     static final String HOME_THREAD = "__home__";
@@ -249,7 +281,7 @@ public class MainActivity extends Activity {
     // v1.57 (Amendment B4): tray cells are BOXES (TextViews in
     // bordered containers), not stock Buttons.
     TextView trayRepeatButton;
-    TextView trayTokenButton;
+    TextView traySpeakerButton;
     Runnable presenceTicker;
     volatile boolean linkConnected = false;
     // v1.55 (spec alignment): the Presence ring + working state +
@@ -259,6 +291,7 @@ public class MainActivity extends Activity {
     android.view.View ringInner;
     TextView ringCore;
     Row rowShutUp;
+    Row rowTokens;
     volatile String agentActivity = "";
     volatile boolean settingsShown = false;
     volatile int linkGeneration = 0;
@@ -322,6 +355,18 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("walkie", Context.MODE_PRIVATE);
+        Th.load(prefs);
+        // v2.16: an install that already holds a token is an
+        // established setup — the first-run wizard is not for
+        // it, however many checklist rows read open (Stuart:
+        // the checklist shouldn't come up if already set up).
+        // Latched once, the first time this version runs.
+        if (!prefs.contains("setup_established")) {
+            String tok0 = prefs.getString("sdk_token", "");
+            prefs.edit().putBoolean("setup_established",
+                    tok0 != null && !tok0.trim().isEmpty()).apply();
+        }
+        SpeechState.setSpeakerLabel(agentName());
         loadFonts();
         // The text/voice modality experiment button was removed in
         // v1.22 — text mode is the only working reply path, so pin
@@ -352,9 +397,14 @@ public class MainActivity extends Activity {
         // normal state) becomes Phrase bank, so triggered phrases
         // and the summons still speak while chat stays silent.
         if (!prefs.contains("speech_mode")) {
-            prefs.edit().putInt("speech_mode",
-                    prefs.getBoolean("autospeak_main", true)
-                            ? MODE_FIREHOSE : MODE_PHRASES).apply();
+            int seedMode = prefs.getBoolean("autospeak_main", true)
+                    ? MODE_FIREHOSE : MODE_PHRASES;
+            prefs.edit().putInt("speech_mode", seedMode).apply();
+            // v2.22: every mode change logs with its source — the
+            // migration seed included, so the log holds the mode's
+            // full history from first run.
+            LogStore.appendLine("Migration: speech mode set to "
+                    + modeName(seedMode) + " (from the old autospeak toggle).");
         }
         // v1.72: this activity owns the live speech engines; the
         // silence latch's hook stops them for any caller.
@@ -385,13 +435,15 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
         // v1.56 (Amendment A): single-line letter-spaced title —
         // a wrapped title is the one forbidden outcome.
-        title.setText("ALLI WALKIE-TALKIE" + appVer);
+        appTitleVer = appVer;
+        title.setText(agentName().toUpperCase(java.util.Locale.US)
+                + " WALKIE-TALKIE" + appVer);
         title.setTextSize(13);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         title.setLetterSpacing(0.12f);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setTextColor(0xFFEDE7F6);
+        title.setTextColor(Th.text);
         if (fontDisplay != null) title.setTypeface(fontDisplay);
         root.addView(title);
         appTitleView = title;
@@ -434,7 +486,7 @@ public class MainActivity extends Activity {
         tokenField.setSingleLine(true);
         tokenField.setText(prefs.getString("sdk_token", ""));
         tokenField.setHint("mgst_…");
-        tokenField.setTextColor(0xFFEDE7F6);
+        tokenField.setTextColor(Th.text);
         tokenField.setHintTextColor(0xFF9AA3B5);
         tokenField.setTextSize(15);
         if (fontText != null) tokenField.setTypeface(fontText);
@@ -496,6 +548,13 @@ public class MainActivity extends Activity {
             }
         });
         setupBox.addView(rowReset.box);
+        // v2.14: whose Muse this is — the name the app uses for
+        // the user's own Muse (default "Muse").
+        rowAgentName = makeRow("Muse's name", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { showAgentNameDialog(); }
+        });
+        setupBox.addView(rowAgentName.box);
+        refreshAgentNameRow();
 
         // v1.23: the BLE discovery test button and the advertising
         // code behind it are removed entirely — see the note at the
@@ -536,6 +595,7 @@ public class MainActivity extends Activity {
         });
         root.addView(rowShutUp.box);
         refreshSpeakerOverrideButton();
+        refreshTraySpeaker();
 
         // v1.66: the per-chat voices explanatory paragraph is
         // deleted (over-explanation sweep); the card hides when
@@ -575,7 +635,14 @@ public class MainActivity extends Activity {
         // BT Signal merge — on Android 13+ that silently suppresses the
         // "Alli Voice Mode ON" signal (and every other notification the
         // app posts). Ask once at startup when it is missing.
+        // v2.22: not on a fresh launch, though — while the first-run
+        // wizard is still pending, the wizard's Permissions step owns
+        // this ask (one screen, in order); a startup dialog landing on
+        // top of the wizard was the wrong surface. Established installs
+        // (and installs that dismissed the checklist) keep this ask.
         if (android.os.Build.VERSION.SDK_INT >= 33
+                && (prefs.getBoolean("setup_established", false)
+                        || prefs.getBoolean("setup_checklist_dismissed", false))
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                         != PackageManager.PERMISSION_GRANTED) {
             try {
@@ -588,8 +655,8 @@ public class MainActivity extends Activity {
 
         chatField = new EditText(this);
         chatField.setSingleLine(true);
-        chatField.setHint("Message to Alli…");
-        chatField.setTextColor(0xFFEDE7F6);
+        chatField.setHint("Message to " + agentName() + "…");
+        chatField.setTextColor(Th.text);
         chatField.setHintTextColor(0xFF9AA3B5);
         chatField.setTextSize(15);
         if (fontText != null) chatField.setTypeface(fontText);
@@ -626,7 +693,7 @@ public class MainActivity extends Activity {
         talkSubLabel = new TextView(this);
         talkSubLabel.setText("release to send · or tap to start / stop");
         talkSubLabel.setTextSize(11.5f);
-        talkSubLabel.setTextColor(0xFFEDE7F6);
+        talkSubLabel.setTextColor(Th.text);
         if (fontText != null) talkSubLabel.setTypeface(fontText);
         talkSubLabel.setGravity(android.view.Gravity.CENTER);
         talkBar.addView(talkSubLabel);
@@ -766,6 +833,7 @@ public class MainActivity extends Activity {
         int flexPx = dm0.heightPixels - dp(347);
         int ringSize = Math.min((int) (dm0.widthPixels * 0.50f),
                 (int) (Math.max(flexPx, dp(200)) * 0.40f));
+        ringSizePx = ringSize;
         ringBox = new android.widget.FrameLayout(this);
         ringBox.setLayoutParams(new LinearLayout.LayoutParams(ringSize, ringSize));
         stateBlock.addView(ringBox);
@@ -808,7 +876,7 @@ public class MainActivity extends Activity {
         stateSentenceView = new TextView(this);
         stateSentenceView.setTextSize(13.5f);
         stateSentenceView.setGravity(android.view.Gravity.CENTER);
-        stateSentenceView.setTextColor(0xFFEDE7F6);
+        stateSentenceView.setTextColor(Th.text);
         if (fontText != null) stateSentenceView.setTypeface(fontText);
         stateSentenceView.setMinLines(2);
         stateSentenceView.setMaxLines(3);
@@ -864,9 +932,9 @@ public class MainActivity extends Activity {
         trayRepeatButton.setGravity(android.view.Gravity.CENTER);
         trayRepeatButton.setSingleLine(true);
         trayRepeatButton.setTextSize(13.5f);
-        trayRepeatButton.setTextColor(0xFFEDE7F6);
+        trayRepeatButton.setTextColor(Th.text);
         if (fontTextSemi != null) trayRepeatButton.setTypeface(fontTextSemi);
-        trayRepeatButton.setBackground(stripBg(0x17FFFFFF, 0x66B9A9E8, 12));
+        trayRepeatButton.setBackground(stripBg(0x17FFFFFF, Th.accent40, 12));
         LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(
                 0, dp(64), 1f);
         cellLp.setMargins(0, 0, dp(7), 0);
@@ -876,30 +944,6 @@ public class MainActivity extends Activity {
         });
         trayBox.addView(trayRepeatButton);
 
-        trayTokenButton = new TextView(this);
-        trayTokenButton.setText("Tokens");
-        trayTokenButton.setGravity(android.view.Gravity.CENTER);
-        trayTokenButton.setSingleLine(true);
-        trayTokenButton.setTextSize(13.5f);
-        trayTokenButton.setTextColor(0xFFEDE7F6);
-        if (fontTextSemi != null) trayTokenButton.setTypeface(fontTextSemi);
-        trayTokenButton.setBackground(stripBg(0x17FFFFFF, 0x66B9A9E8, 12));
-        trayTokenButton.setLayoutParams(new LinearLayout.LayoutParams(
-                0, dp(64), 1f));
-        ((LinearLayout.LayoutParams) trayTokenButton.getLayoutParams())
-                .setMargins(0, 0, dp(7), 0);
-        trayTokenButton.setOnClickListener(new android.view.View.OnClickListener() {
-            @Override public void onClick(android.view.View v) {
-                try {
-                    sendBroadcast(new Intent(MainActivity.this,
-                            TokenCheckReceiver.class)
-                            .setAction(TokenCheckReceiver.ACTION_TOKEN));
-                } catch (Exception e) {
-                    log("Token check could not start: " + e.getMessage());
-                }
-            }
-        });
-        trayBox.addView(trayTokenButton);
 
         settingsBox = new LinearLayout(this);
         settingsBox.setOrientation(LinearLayout.VERTICAL);
@@ -950,8 +994,20 @@ public class MainActivity extends Activity {
         LinearLayout cardVoices = makeGroupCard("PER-CHAT VOICES");
         cardVoicesView = cardVoices;
         LinearLayout cardTalk = makeGroupCard("TALK & SEND");
-        LinearLayout cardDiag = makeGroupCard("DIAGNOSTICS");
-        LinearLayout cardSetup = makeGroupCard("SETUP");
+        // v2.14 (Stuart's layering + Palette's one-door ruling):
+        // SETUP & SYSTEM is ONE door at the deep end of the
+        // Console. Inside it, sub-headers — never sibling cards:
+        // the setup checklist, then PROVISIONING (identity,
+        // token, pairing), then DIAGNOSTICS (log, share, probes).
+        // While setup is incomplete the door moves to the top,
+        // open, one step at a time (placeChecklist does the move).
+        cardDeepView = makeGroupCard("SETUP & SYSTEM");
+        LinearLayout cardDeep = cardDeepView;
+        groupAdd(cardDeep, makeSubHeader("SETUP CHECKLIST"));
+        provBox = new LinearLayout(this);
+        provBox.setOrientation(LinearLayout.VERTICAL);
+        diagBox = new LinearLayout(this);
+        diagBox.setOrientation(LinearLayout.VERTICAL);
         // v1.72: PHRASE BANK card — the bank is data (PhraseBank);
         // rows test-speak entries, and Add phrase writes a new
         // entry to the runtime store without a rebuild.
@@ -961,11 +1017,208 @@ public class MainActivity extends Activity {
         groupAdd(cardPhrases, phraseBox);
         settingsBox.addView(cardConn);
         settingsBox.addView(cardSpeech);
-        settingsBox.addView(cardPhrases);
-        settingsBox.addView(cardVoices);
         settingsBox.addView(cardTalk);
-        settingsBox.addView(cardDiag);
-        settingsBox.addView(cardSetup);
+        settingsBox.addView(cardVoices);
+        settingsBox.addView(cardPhrases);
+        settingsBox.addView(cardDeep);
+        // Palette: the theme choice is a ROW pinned at the top of
+        // the Console, not a seventh group. During first run it
+        // rides inside the door as the opening offer instead
+        // (placeChecklist moves it).
+        rowTheme = makeRow("Theme", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { showThemePicker(); }
+        });
+        rowTheme.state.setText(Th.name() + " \u203a");
+        settingsBox.addView(rowTheme.box, 0);
+
+        // v2.12: SETUP CHECKLIST — the first card a new user (or a
+        // phone change) meets. Every row carries live state, and a
+        // tap deep-links to the exact system page that step needs,
+        // so setup is a run of taps instead of a settings hunt.
+        // (v2.14: the checklist rows live inside the SETUP &
+        // SYSTEM door, under its SETUP CHECKLIST sub-header.)
+        checkStepLabel = new TextView(this);
+        checkStepLabel.setTextSize(12.5f);
+        checkStepLabel.setTextColor(Th.accent);
+        LinearLayout.LayoutParams cslLp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        cslLp.setMargins(dp(2), dp(2), 0, dp(6));
+        checkStepLabel.setLayoutParams(cslLp);
+        groupAdd(cardDeep, checkStepLabel);
+        rowCheckConn = makeRow("Connected to your Muse", null);
+        groupAdd(cardDeep, rowCheckConn.box);
+        rowCheckMic = makeRow("Microphone", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                try {
+                    requestPermissions(new String[]{
+                            android.Manifest.permission.RECORD_AUDIO}, 41);
+                } catch (Exception e) {
+                    log("Microphone request failed: " + e.getMessage());
+                }
+            }
+        });
+        groupAdd(cardDeep, rowCheckMic.box);
+        rowCheckKeys = makeRow("Volume keys", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                try {
+                    startActivity(new Intent(
+                            android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    log("Opening Accessibility settings — turn ON \"Alli"
+                            + " Walkie-Talkie keys\" under Installed apps:"
+                            + " Volume Down talks, Volume Up repeats.");
+                } catch (Exception e) {
+                    log("Could not open Accessibility settings: " + e.getMessage());
+                }
+            }
+        });
+        groupAdd(cardDeep, rowCheckKeys.box);
+        rowCheckBattery = makeRow("Battery — keep it alive",
+                new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                try {
+                    Intent bi = new Intent(android.provider.Settings
+                            .ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    bi.setData(android.net.Uri.parse(
+                            "package:" + getPackageName()));
+                    startActivity(bi);
+                    log("Battery exemption: choose Allow so the battery"
+                            + " manager leaves the walkie running. On"
+                            + " Samsung, also add it under Battery →"
+                            + " Background usage limits → Never sleeping"
+                            + " apps, and pin it with Keep open in Recents.");
+                } catch (Exception e) {
+                    try {
+                        startActivity(new Intent(android.provider.Settings
+                                .ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                    } catch (Exception e2) {
+                        log("Could not open battery settings: " + e2.getMessage());
+                    }
+                }
+            }
+        });
+        groupAdd(cardDeep, rowCheckBattery.box);
+        rowCheckNotif = makeRow("Notifications", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                try {
+                    Intent ni = new Intent(android.provider.Settings
+                            .ACTION_APP_NOTIFICATION_SETTINGS);
+                    ni.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,
+                            getPackageName());
+                    startActivity(ni);
+                } catch (Exception e) {
+                    log("Could not open notification settings: " + e.getMessage());
+                }
+            }
+        });
+        groupAdd(cardDeep, rowCheckNotif.box);
+        rowCheckWidget = makeRow("Home-screen widget",
+                new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                try {
+                    android.appwidget.AppWidgetManager mgr =
+                            android.appwidget.AppWidgetManager.getInstance(
+                                    MainActivity.this);
+                    if (android.os.Build.VERSION.SDK_INT >= 26
+                            && mgr.isRequestPinAppWidgetSupported()) {
+                        mgr.requestPinAppWidget(new android.content.ComponentName(
+                                MainActivity.this, WalkieWidget.class), null, null);
+                        log("Widget pin requested — confirm on the"
+                                + " launcher prompt to place it.");
+                    } else {
+                        log("This launcher cannot take a pin request:"
+                                + " long-press the home screen, choose"
+                                + " Widgets, and add Alli Walkie-Talkie.");
+                    }
+                } catch (Exception e) {
+                    log("Widget pin failed: " + e.getMessage());
+                }
+            }
+        });
+        groupAdd(cardDeep, rowCheckWidget.box);
+        rowCheckEngine = makeRow("Speech engine", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { showEnginePicker(); }
+        });
+        groupAdd(cardDeep, rowCheckEngine.box);
+        rowCheckTest = makeRow("Test the volume keys",
+                new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                if (!keyServiceEnabled()) {
+                    try {
+                        startActivity(new Intent(android.provider.Settings
+                                .ACTION_ACCESSIBILITY_SETTINGS));
+                        log("Volume keys are OFF — turn ON \"Alli"
+                                + " Walkie-Talkie keys\" under Installed"
+                                + " apps first, then test.");
+                    } catch (Exception e) {
+                        log("Could not open Accessibility settings: "
+                                + e.getMessage());
+                    }
+                } else {
+                    log("Keys are ON — press Volume Up now: the last"
+                            + " reply should repeat. Hold Volume Down"
+                            + " to talk.");
+                }
+            }
+        });
+        groupAdd(cardDeep, rowCheckTest.box);
+        // v2.14 (Stuart): the route questions — two choices about
+        // hearing replies, asked once during setup, living here.
+        rowCheckSpeaker = makeRow("Speaker read-out", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                prefs.edit().putBoolean("route_q_speaker_seen", true).apply();
+                toggleSpeakerOverride();
+                refreshChecklist();
+            }
+        });
+        groupAdd(cardDeep, rowCheckSpeaker.box);
+        rowCheckHeadphones = makeRow("Headphones read-out", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                boolean on = prefs.getBoolean("route_headphones_speak", true);
+                prefs.edit().putBoolean("route_headphones_speak", !on)
+                        .putBoolean("route_q_headphones_seen", true).apply();
+                log("Headphones read-out " + (!on ? "ON" : "OFF")
+                        + " — with it OFF, plugging in headphones no"
+                        + " longer makes replies speak by itself; the"
+                        + " car still counts, and speaker read-out"
+                        + " still works.");
+                refreshChecklist();
+                refreshPresence();
+            }
+        });
+        groupAdd(cardDeep, rowCheckHeadphones.box);
+        rowCheckDismiss = makeRow("Set up later", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                prefs.edit().putBoolean("setup_checklist_dismissed", true).apply();
+                log("Setup put away — it lives under Settings,"
+                        + " SETUP & SYSTEM, whenever you want it.");
+                refreshChecklist();
+            }
+        });
+        groupAdd(cardDeep, rowCheckDismiss.box);
+        // The door's remaining sections, in Palette's order.
+        groupAdd(cardDeep, makeSubHeader("PROVISIONING"));
+        groupAdd(cardDeep, provBox);
+        groupAdd(cardDeep, makeSubHeader("DIAGNOSTICS"));
+        groupAdd(cardDeep, diagBox);
+        refreshChecklist();
+
+        // v2.19: Tokens leaves the tray (Amendment F); its check
+        // lives here in the Console instead — unlisted in the
+        // pass below, so it lands in DIAGNOSTICS by the else
+        // branch, beside the log rows.
+        rowTokens = makeRow("Check tokens", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                try {
+                    sendBroadcast(new Intent(MainActivity.this,
+                            TokenCheckReceiver.class)
+                            .setAction(TokenCheckReceiver.ACTION_TOKEN));
+                } catch (Exception e) {
+                    log("Token check could not start: " + e.getMessage());
+                }
+            }
+        });
+        rowTokens.state.setText("Muse plan balance");
+        root.addView(rowTokens.box);
 
         while (root.getChildCount() > 0) {
             android.view.View child = root.getChildAt(0);
@@ -979,8 +1232,11 @@ public class MainActivity extends Activity {
             } else if (child == speakerOverrideButton) {
                 // The Shut-Up state cell: tray's third cell, flex
                 // 1.4 like the mockup, fixed 64dp (Amendment A).
-                child.setLayoutParams(new LinearLayout.LayoutParams(
-                        0, dp(64), 1.4f));
+                LinearLayout.LayoutParams modeLp =
+                        new LinearLayout.LayoutParams(
+                                0, dp(64), 1.4f);
+                modeLp.setMargins(0, 0, dp(7), 0);
+                child.setLayoutParams(modeLp);
                 trayBox.addView(child);
             } else if (child == rowConnect.box || child == rowAutoConnect.box
                     || child == rowBtSignal.box) {
@@ -999,11 +1255,30 @@ public class MainActivity extends Activity {
             } else if (child == setupBox) {
                 // The group body gates it now, not the old toggle.
                 setupBox.setVisibility(android.view.View.VISIBLE);
-                groupAdd(cardSetup, child);
+                provBox.addView(child);
             } else {
-                groupAdd(cardDiag, child);
+                diagBox.addView(child);
             }
         }
+        // v2.19 (Stuart’s swap, Palette Amendment F): the
+        // speaker override takes the tray’s third seat as a
+        // sibling cell — nothing floats, nothing sticks out.
+        traySpeakerButton = new TextView(this);
+        traySpeakerButton.setGravity(android.view.Gravity.CENTER);
+        traySpeakerButton.setSingleLine(true);
+        traySpeakerButton.setTextSize(13.5f);
+        if (fontTextSemi != null) traySpeakerButton.setTypeface(fontTextSemi);
+        traySpeakerButton.setBackground(stripBg(0x17FFFFFF, Th.accent40, 12));
+        traySpeakerButton.setLayoutParams(new LinearLayout.LayoutParams(
+                0, dp(64), 1f));
+        traySpeakerButton.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                toggleSpeakerOverride();
+            }
+        });
+        trayBox.addView(traySpeakerButton);
+        refreshTraySpeaker();
+
         // v1.57 (Amendment B1): the title owns row 1 alone; the
         // chips drop to their own right-aligned row at a uniform
         // 28dp. Settings is the COG — Stuart's standing rule
@@ -1027,7 +1302,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable cogBg =
                 new android.graphics.drawable.GradientDrawable();
         cogBg.setColor(0x1AFFFFFF);
-        cogBg.setStroke(dp(1), 0x66B9A9E8);
+        cogBg.setStroke(dp(1), Th.accent40);
         cogBg.setCornerRadius(dp(99));
         settingsButton.setBackground(cogBg);
         settingsButton.setPadding(dp(7), dp(4), dp(7), dp(4));
@@ -1072,7 +1347,7 @@ public class MainActivity extends Activity {
         threadDot = new android.view.View(this);
         android.graphics.drawable.GradientDrawable dotBg =
                 new android.graphics.drawable.GradientDrawable();
-        dotBg.setColor(0xFFA78BFA);
+        dotBg.setColor(Th.accent);
         dotBg.setCornerRadius(dp(99));
         threadDot.setBackground(dotBg);
         android.widget.FrameLayout.LayoutParams dotLp =
@@ -1103,7 +1378,7 @@ public class MainActivity extends Activity {
         talkHint.setText("Hold anywhere to talk · release to send"
                 + " · tap to start / stop");
         talkHint.setTextSize(11.5f);
-        talkHint.setTextColor(0xFFB9A9E8);
+        talkHint.setTextColor(Th.accent);
         if (fontText != null) talkHint.setTypeface(fontText);
         talkHint.setGravity(android.view.Gravity.CENTER);
         talkHint.setPadding(0, dp(12), 0, dp(12));
@@ -1162,12 +1437,12 @@ public class MainActivity extends Activity {
         TextView homePill = new TextView(this);
         homePill.setText("Home");
         homePill.setTextSize(13);
-        homePill.setTextColor(0xFFCBBDEE);
+        homePill.setTextColor(Th.accent);
         if (fontTextSemi != null) homePill.setTypeface(fontTextSemi);
         android.graphics.drawable.GradientDrawable homePillBg =
                 new android.graphics.drawable.GradientDrawable();
         homePillBg.setColor(0x1AFFFFFF);
-        homePillBg.setStroke(dp(1), 0x66B9A9E8);
+        homePillBg.setStroke(dp(1), Th.accent40);
         homePillBg.setCornerRadius(dp(99));
         homePill.setBackground(homePillBg);
         homePill.setPadding(dp(12), dp(4), dp(12), dp(4));
@@ -1188,12 +1463,12 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable slimCogBg =
                 new android.graphics.drawable.GradientDrawable();
         slimCogBg.setColor(0x1AFFFFFF);
-        slimCogBg.setStroke(dp(1), 0x66B9A9E8);
+        slimCogBg.setStroke(dp(1), Th.accent40);
         slimCogBg.setCornerRadius(dp(99));
         slimCog.setBackground(slimCogBg);
         slimCog.setPadding(dp(7), dp(4), dp(7), dp(4));
         slimCog.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-        slimCog.setImageBitmap(renderGlyph("⚙", 15, 0xFFCBBDEE));
+        slimCog.setImageBitmap(renderGlyph("⚙", 15, Th.accent));
         slimCog.setOnClickListener(new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { toggleSettings(); }
         });
@@ -1213,7 +1488,7 @@ public class MainActivity extends Activity {
         threadHeadRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         threadTitleView = new TextView(this);
         threadTitleView.setTextSize(15);
-        threadTitleView.setTextColor(0xFFEDE7F6);
+        threadTitleView.setTextColor(Th.text);
         if (fontTextSemi != null) threadTitleView.setTypeface(fontTextSemi);
         threadTitleView.setPadding(dp(2), dp(8), dp(2), dp(8));
         threadTitleView.setLayoutParams(new LinearLayout.LayoutParams(
@@ -1221,7 +1496,7 @@ public class MainActivity extends Activity {
         threadHeadRow.addView(threadTitleView);
         threadModeText = new TextView(this);
         threadModeText.setTextSize(13);
-        threadModeText.setTextColor(0xFFCBBDEE);
+        threadModeText.setTextColor(Th.accent);
         if (fontText != null) threadModeText.setTypeface(fontText);
         threadModeText.setPadding(dp(8), dp(8), dp(2), dp(8));
         threadModeText.setOnClickListener(new android.view.View.OnClickListener() {
@@ -1270,7 +1545,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable jumpBg =
                 new android.graphics.drawable.GradientDrawable();
         jumpBg.setColor(0xFF6D28D9);
-        jumpBg.setStroke(dp(1), 0xFFCBBDEE);
+        jumpBg.setStroke(dp(1), Th.accent);
         jumpBg.setCornerRadius(dp(99));
         jumpNewPill.setBackground(jumpBg);
         jumpNewPill.setPadding(dp(12), dp(6), dp(12), dp(6));
@@ -1295,7 +1570,7 @@ public class MainActivity extends Activity {
         threadInput = new android.widget.EditText(this);
         threadInput.setHint("Message this thread…");
         threadInput.setTextSize(14);
-        threadInput.setTextColor(0xFFEDE7F6);
+        threadInput.setTextColor(Th.text);
         threadInput.setHintTextColor(0xFF9AA3B5);
         if (fontText != null) threadInput.setTypeface(fontText);
         threadInput.setSingleLine(false);
@@ -1331,7 +1606,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable inputBg =
                 new android.graphics.drawable.GradientDrawable();
         inputBg.setColor(0xFF241D38);
-        inputBg.setStroke(dp(1), 0xFF6E5CA8);
+        inputBg.setStroke(dp(1), Th.accent);
         inputBg.setCornerRadius(dp(10));
         threadInput.setBackground(inputBg);
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
@@ -1353,7 +1628,7 @@ public class MainActivity extends Activity {
                 new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                         new int[]{0xFF8B5CF6, 0xFF6D28D9});
-        talkBg.setStroke(dp(1), 0xFFCBBDEE);
+        talkBg.setStroke(dp(1), Th.accent);
         talkBg.setCornerRadius(dp(12));
         // v1.85 (Palette, rendering hygiene): a faint cog ghosted
         // onto the bar's left edge in Stuart's Flip shots — the
@@ -1485,6 +1760,10 @@ public class MainActivity extends Activity {
             }
         });
         windowRoot.addView(edgeStrip);
+        // v2.18 (Stuart’s ruling, Palette Amendment E): the
+        // speaker float is gone entirely — he rejected every
+        // seat. The SPEECH row in the Console carries the
+        // speaker_override pref alone.
         drawerRoot = new android.widget.FrameLayout(this);
         drawerRoot.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -1539,7 +1818,7 @@ public class MainActivity extends Activity {
         panelCol.addView(drawerScroll);
         panelRow.addView(panelCol);
         android.view.View panelEdge = new android.view.View(this);
-        panelEdge.setBackgroundColor(0xFF6E5CA8);
+        panelEdge.setBackgroundColor(Th.accent);
         panelEdge.setLayoutParams(new LinearLayout.LayoutParams(
                 Math.max(1, dp(1)), LayoutParams.MATCH_PARENT));
         panelRow.addView(panelEdge);
@@ -1571,6 +1850,15 @@ public class MainActivity extends Activity {
             }
         };
         ui.post(presenceTicker);
+        // v2.16 (Stuart): first run is a full-screen wizard —
+        // one step on screen at a time, Next for the next —
+        // and only for an install that is not already set up.
+        buildWizard();
+        if (!prefs.getBoolean("setup_established", false)
+                && !prefs.getBoolean("setup_checklist_dismissed", false)
+                && lastCheckStep >= 0) {
+            openWizard(prefs.getInt("wizard_resume_step", 0));
+        }
 
         // v1.58: Inter across the whole Console (Amendment C).
         applyFontsToTree(settingsScroll);
@@ -2120,8 +2408,8 @@ public class MainActivity extends Activity {
         int m = speechMode();
         if (rowAutospeak != null) {
             rowAutospeak.state.setText(modeName(m) + " ›");
-            rowAutospeak.state.setTextColor(0xFFCBBDEE);
-            rowAutospeak.label.setTextColor(0xFFEDE7F6);
+            rowAutospeak.state.setTextColor(Th.accent);
+            rowAutospeak.label.setTextColor(Th.text);
         }
         if (speakerOverrideButton != null) {
             speakerOverrideButton.setTextSize(13.5f);
@@ -2130,15 +2418,31 @@ public class MainActivity extends Activity {
                 speakerOverrideButton.setTypeface(fontTextSemi);
             }
             speakerOverrideButton.setText("Mode: " + modeName(m));
-            // Amber marks the loudest state (Firehose), as it
-            // marked the loud Shut-Up state before.
-            boolean loud = m == MODE_FIREHOSE;
-            speakerOverrideButton.setTextColor(
-                    loud ? 0xFF211709 : 0xFFF4F0FF);
-            speakerOverrideButton.setBackground(loud
-                    ? stripBg(0xFFFFB340, 0xFFFFB340, 12)
-                    : stripBg(0x4D000000, 0xFF6B573F, 12));
+            // Mode ladder (v2.23): Echo's mode-colour spec
+            // (her register letter G) as answered by Palette's
+            // Amendments H + I in her ruling file
+            // (walkie-mockups/WALKIE-V214-THEME-GLYPH-CONSOLE-
+            // RULING-2026-11-17.md, Palette's lane records).
+            // Shut up darkest (dark strip, the tray's only
+            // hairline edge), Phrases lit (amber fill),
+            // Firehose loudest (white fill). Both lit states
+            // share the one dark ink 0xFF211709. Theme-
+            // independent constants.
+            if (m == MODE_PHRASES) {
+                speakerOverrideButton.setTextColor(0xFF211709);
+                speakerOverrideButton.setBackground(
+                        stripBg(0xFFFFB340, 0xFFFFB340, 12));
+            } else if (m == MODE_FIREHOSE) {
+                speakerOverrideButton.setTextColor(0xFF211709);
+                speakerOverrideButton.setBackground(
+                        stripBg(0xFFFFFFFF, 0xFFFFFFFF, 12));
+            } else {
+                speakerOverrideButton.setTextColor(0xFFF4F0FF);
+                speakerOverrideButton.setBackground(
+                        stripBg(0x4D000000, 0xFF6B573F, 12));
+            }
         }
+        refreshTraySpeaker();
         refreshPresence();
     }
 
@@ -2153,10 +2457,10 @@ public class MainActivity extends Activity {
         if (m == MODE_FIREHOSE) {
             SpeechState.clearSilence();
         }
-        log("Speech mode: " + modeName(m) + (m == MODE_FIREHOSE
+        log("In-app: speech mode: " + modeName(m) + (m == MODE_FIREHOSE
                 ? " — chat replies read aloud (route gate applies)."
                 : m == MODE_PHRASES
-                    ? " — chat silent; Alli's triggered phrases speak."
+                    ? " — chat silent; " + agentName() + "'s triggered phrases speak."
                     : " — nothing speaks, except the summons knocks."));
         refreshModeUi();
         WalkieWidget.setRouteLine(this, widgetRouteLine());
@@ -2170,6 +2474,51 @@ public class MainActivity extends Activity {
     }
 
     // ---------- speaker override: read aloud without a BT/wired route (v1.53) ----------
+
+    /** v2.19 (Palette Amendment F): the tray’s speaker cell
+     *  — one centred group: glyph + "Speaker · ON/OFF". ON =
+     *  amber glyph with waves and an amber state word; OFF =
+     *  the bare glyph dimmed, the whole group quiet. Never a
+     *  slash; the accessibility name carries the state. Reads
+     *  the same speaker_override pref the Console row carries,
+     *  so the two surfaces cannot disagree. */
+    void refreshTraySpeaker() {
+        if (traySpeakerButton == null) return;
+        boolean on = prefs.getBoolean("speaker_override", false);
+        android.graphics.drawable.Drawable glyph = getResources()
+                .getDrawable(on ? R.drawable.ic_speaker_on
+                        : R.drawable.ic_speaker_off, null);
+        if (glyph != null) {
+            glyph = glyph.mutate();
+            glyph.setBounds(0, 0, dp(20), dp(20));
+            glyph.setColorFilter(on ? Th.LOUD : Th.dim,
+                    android.graphics.PorterDuff.Mode.SRC_IN);
+        }
+        traySpeakerButton.setCompoundDrawables(glyph, null, null, null);
+        traySpeakerButton.setCompoundDrawablePadding(dp(6));
+        android.text.SpannableString text =
+                new android.text.SpannableString(
+                        "Speaker \u00B7 " + (on ? "ON" : "OFF"));
+        if (on) {
+            text.setSpan(new android.text.style.ForegroundColorSpan(
+                    Th.LOUD), text.length() - 2, text.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        // v2.24 (NON-CONFORMING, superseded — see the v2.24
+        // session record's correction header): this form restored
+        // Amendment F's letter on a relayed "instance ruling" that
+        // never existed; Palette issued no such ruling and never
+        // verified this build. Amendment J governs: the shipped
+        // v2.23 colour form is ratified and the Speaker furniture
+        // stroke (accent 40%) is restored in the follow-up build.
+        // This code is retained only as the artifact of record.
+        traySpeakerButton.setBackground(
+                stripBg(0x4D000000, 0x4D000000, 12));
+        traySpeakerButton.setTextColor(on ? Th.text : Th.dim);
+        traySpeakerButton.setText(text);
+        traySpeakerButton.setContentDescription(
+                "Speaker override, " + (on ? "on" : "off"));
+    }
 
     void refreshSpeakerOverrideButton() {
         // v1.72: this refreshes only the Console's Speaker
@@ -2185,8 +2534,8 @@ public class MainActivity extends Activity {
                 rowShutUp.state.setTextColor(0xFF1A1526);
             } else {
                 rowShutUp.box.setBackground(stripBg(0x14FFFFFF, 0x26FFFFFF, 12));
-                rowShutUp.label.setTextColor(0xFFEDE7F6);
-                rowShutUp.state.setTextColor(0xFFCBBDEE);
+                rowShutUp.label.setTextColor(Th.text);
+                rowShutUp.state.setTextColor(Th.accent);
             }
         }
         refreshPresence();
@@ -2214,7 +2563,7 @@ public class MainActivity extends Activity {
         r.label = new TextView(this);
         r.label.setText(label);
         r.label.setTextSize(15);
-        r.label.setTextColor(0xFFEDE7F6);
+        r.label.setTextColor(Th.text);
         if (fontTextMedium != null) r.label.setTypeface(fontTextMedium);
         r.label.setSingleLine(true);
         r.label.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -2224,7 +2573,7 @@ public class MainActivity extends Activity {
         r.box.addView(r.label);
         r.state = new TextView(this);
         r.state.setTextSize(15);
-        r.state.setTextColor(0xFFCBBDEE);
+        r.state.setTextColor(Th.accent);
         if (fontTextSemi != null) r.state.setTypeface(fontTextSemi);
         r.state.setSingleLine(true);
         r.state.setTag("keep");
@@ -2237,8 +2586,8 @@ public class MainActivity extends Activity {
     void rowToggle(Row r, boolean on) {
         if (r == null) return;
         r.state.setText(on ? "ON" : "OFF");
-        r.state.setTextColor(on ? 0xFFCBBDEE : 0xFF9AA3B5);
-        r.label.setTextColor(on ? 0xFFEDE7F6 : 0xFF9AA3B5);
+        r.state.setTextColor(on ? Th.accent : 0xFF9AA3B5);
+        r.label.setTextColor(on ? Th.text : 0xFF9AA3B5);
     }
 
     void rowEnabled(Row r, boolean en) {
@@ -2251,7 +2600,7 @@ public class MainActivity extends Activity {
     void setConnectState(boolean connected) {
         if (rowConnect == null) return;
         rowConnect.state.setText(connected ? "Connected" : "Not connected");
-        rowConnect.state.setTextColor(connected ? 0xFFCBBDEE : 0xFF9AA3B5);
+        rowConnect.state.setTextColor(connected ? Th.accent : 0xFF9AA3B5);
     }
 
     /** A console card: tinted rounded panel with a bold header. */
@@ -2261,7 +2610,7 @@ public class MainActivity extends Activity {
         card.setPadding(dp(12), dp(10), dp(12), dp(12));
         android.graphics.drawable.GradientDrawable bg =
                 new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xFF2A2438);
+        bg.setColor(Th.card);
         bg.setCornerRadius(dp(14));
         card.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -2289,7 +2638,7 @@ public class MainActivity extends Activity {
         card.setPadding(dp(12), dp(10), dp(12), dp(12));
         android.graphics.drawable.GradientDrawable bg =
                 new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xFF2A2438);
+        bg.setColor(Th.card);
         bg.setCornerRadius(dp(14));
         card.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -2323,7 +2672,7 @@ public class MainActivity extends Activity {
                 body.setVisibility(open ? android.view.View.VISIBLE
                         : android.view.View.GONE);
                 st.setText(open ? "Open" : "Closed");
-                st.setTextColor(open ? 0xFFCBBDEE : 0xFF9AA3B5);
+                st.setTextColor(open ? Th.accent : 0xFF9AA3B5);
             }
         });
         card.addView(head);
@@ -2365,7 +2714,7 @@ public class MainActivity extends Activity {
     /** Spec §4: the widget's route/shut-up line. */
     String widgetRouteLine() {
         if (!linkConnected) return "";
-        boolean routed = audioRouteOut();
+        boolean routed = replyRouteOut();
         boolean override = prefs.getBoolean("speaker_override", false);
         int m = speechMode();
         if (m == MODE_PHRASES) return "Mode: Phrases · chat silent";
@@ -2457,8 +2806,8 @@ public class MainActivity extends Activity {
     void refreshCogIcon() {
         if (settingsButton == null) return;
         settingsButton.setImageBitmap(settingsShown
-                ? renderGlyph("✕", 12, 0xFFCBBDEE)
-                : renderGlyph("⚙", 15, 0xFFCBBDEE));
+                ? renderGlyph("✕", 12, Th.accent)
+                : renderGlyph("⚙", 15, Th.accent));
     }
 
     void styleChip(TextView b) {
@@ -2468,7 +2817,7 @@ public class MainActivity extends Activity {
         b.setAllCaps(false);
         b.setTextSize(11);
         if (fontText != null) b.setTypeface(fontText);
-        b.setTextColor(0xFFCBBDEE);
+        b.setTextColor(Th.accent);
         b.setLetterSpacing(0.08f);
         b.setIncludeFontPadding(false);
         b.setMinHeight(0);
@@ -2479,7 +2828,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable g =
                 new android.graphics.drawable.GradientDrawable();
         g.setColor(0x1AFFFFFF);
-        g.setStroke(dp(1), 0x66B9A9E8);
+        g.setStroke(dp(1), Th.accent40);
         g.setCornerRadius(dp(99));
         b.setBackground(g);
     }
@@ -2538,7 +2887,7 @@ public class MainActivity extends Activity {
         int ringStroke;
         int ringStrokeIn;
         android.graphics.drawable.GradientDrawable core;
-        boolean routed = audioRouteOut();
+        boolean routed = replyRouteOut();
         boolean override = prefs.getBoolean("speaker_override", false);
         int speechModeNow = speechMode();
         String transientNow = "";
@@ -2561,8 +2910,8 @@ public class MainActivity extends Activity {
         } else if (routed || override) {
             line1 = "Connected · " + routeLabel(routed) + " route";
             line2 = override && !routed
-                    ? "Alli will speak on speaker"
-                    : "Alli will speak her replies";
+                    ? agentName() + " will speak on speaker"
+                    : agentName() + " will speak the replies";
         } else {
             line1 = "Connected · " + routeLabel(routed) + " route";
             line2 = "Replies stay silent on this route";
@@ -2582,10 +2931,10 @@ public class MainActivity extends Activity {
             // speaking…"), from the funnel's current-speaker label.
             line1 = SpeechState.speakerLabel + " is speaking…";
             line2 = "";
-            field = new int[]{0xFF5B34A0, 0xFF2A1450, 0xFF150A28};
-            ringStroke = 0xFFB9A9E8;
-            ringStrokeIn = 0x88B9A9E8;
-            core = ringDrawable(0xFF7B4BD6, 0, 0, null);
+            field = Th.fieldSpeaking();
+            ringStroke = Th.accent;
+            ringStrokeIn = Th.accent53;
+            core = ringDrawable(Th.speakCore(), 0, 0, null);
         } else if (!linkConnected) {
             word = "OFFLINE";
             line1 = transientNow.isEmpty()
@@ -2603,17 +2952,17 @@ public class MainActivity extends Activity {
             word = a.isEmpty() ? a
                     : Character.toUpperCase(a.charAt(0)) + a.substring(1);
             if (!transientNow.isEmpty()) { line1 = transientNow; line2 = ""; }
-            field = new int[]{0xFF3B2470, 0xFF1B1136, 0xFF0D0820};
-            ringStroke = 0xFFB9A9E8;
-            ringStrokeIn = 0x88B9A9E8;
-            core = ringDrawable(0, 0, 0, new int[]{0xFF9B5DE5, 0xFF5E2B97});
+            field = Th.fieldReady();
+            ringStroke = Th.accent;
+            ringStrokeIn = Th.accent53;
+            core = ringDrawable(0, 0, 0, Th.corePair());
         } else {
             word = "READY";
             if (!transientNow.isEmpty()) { line1 = transientNow; line2 = ""; }
-            field = new int[]{0xFF3B2470, 0xFF1B1136, 0xFF0D0820};
-            ringStroke = 0xFFB9A9E8;
-            ringStrokeIn = 0x88B9A9E8;
-            core = ringDrawable(0, 0, 0, new int[]{0xFF9B5DE5, 0xFF5E2B97});
+            field = Th.fieldReady();
+            ringStroke = Th.accent;
+            ringStrokeIn = Th.accent53;
+            core = ringDrawable(0, 0, 0, Th.corePair());
         }
         // v1.85 (Palette): inside Threads the sentence is the
         // slim status line — state word + route, one line. The
@@ -2644,7 +2993,7 @@ public class MainActivity extends Activity {
             sb.append("\n");
             int start = sb.length();
             sb.append(line2);
-            sb.setSpan(new android.text.style.ForegroundColorSpan(0xFFB9A9E8),
+            sb.setSpan(new android.text.style.ForegroundColorSpan(Th.accent),
                     start, sb.length(),
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.setSpan(new android.text.style.RelativeSizeSpan(12.5f / 13.5f),
@@ -2677,6 +3026,7 @@ public class MainActivity extends Activity {
         boolean on = !prefs.getBoolean("speaker_override", false);
         prefs.edit().putBoolean("speaker_override", on).apply();
         refreshSpeakerOverrideButton();
+        refreshTraySpeaker();
         // v1.69 (Stuart), kept: turning the override OFF stops
         // speaker playback mid-queue instead of letting it run
         // out. Routed playback (earbuds/car) isn't governed by
@@ -3032,8 +3382,49 @@ public class MainActivity extends Activity {
             if (state.length() > 22) state = state.substring(0, 22) + "…";
             r.state.setText(state);
             r.state.setTextSize(13);
+            // v2.14 (Stuart): phrases must be removable, not just
+            // addable — HOLD a row to remove its entry (confirm
+            // first; PhraseBank.remove refuses system entries).
+            r.box.setOnLongClickListener(new android.view.View.OnLongClickListener() {
+                @Override public boolean onLongClick(android.view.View v) {
+                    confirmRemovePhrase(e);
+                    return true;
+                }
+            });
             phraseBox.addView(r.box);
         }
+        TextView phraseHint = new TextView(this);
+        phraseHint.setText("Tap a phrase to hear it · hold to remove it.");
+        phraseHint.setTextSize(12);
+        phraseHint.setTextColor(Th.dim);
+        LinearLayout.LayoutParams phLp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        phLp.setMargins(dp(2), dp(8), 0, dp(2));
+        phraseHint.setLayoutParams(phLp);
+        phraseBox.addView(phraseHint);
+    }
+
+    /** v2.14: removal confirm for one phrase-bank entry. */
+    void confirmRemovePhrase(final PhraseBank.Entry e) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Remove phrase")
+                .setMessage("Remove '" + e.trigger.replace('_', ' ')
+                        + "' from the phrase bank?")
+                .setPositiveButton("Remove", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        int r = PhraseBank.remove(MainActivity.this, e.trigger);
+                        if (r == 1) {
+                            log("Phrase bank: '" + e.trigger + "' removed.");
+                        } else if (r == -1) {
+                            log("That phrase is a system phrase and cannot be removed.");
+                        } else {
+                            log("Phrase '" + e.trigger + "' was already gone.");
+                        }
+                        refreshPhraseUi();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     void showAddPhraseDialog() {
@@ -3260,11 +3651,13 @@ public class MainActivity extends Activity {
             catch (Exception e) { /* ignore */ }
             SignalHelper.cancelSignal(this);
             prefs.edit().putBoolean(MonitorService.KEY_MONITORING, false).apply();
+            if (linkConnected) startKeepAlive();
             log("Voice Mode signal OFF — no \"Alli Voice Mode ON\" notification"
                     + " will be posted when headphones connect.");
         } else {
             prefs.edit().putBoolean(MonitorService.KEY_MONITORING, true).apply();
             startBtMonitor();
+            stopKeepAlive();
             log("Voice Mode signal ON — \"Alli Voice Mode ON\" is posted while"
                     + " headphones are connected.");
         }
@@ -3406,6 +3799,7 @@ public class MainActivity extends Activity {
         return ids;
     }
     private android.widget.LinearLayout sideChatsBox;
+    private String voiceChatId;
     private String appliedProfileKey = "main";
 
     ChatProfile mainProfile() {
@@ -3515,7 +3909,17 @@ public class MainActivity extends Activity {
                     if (id.isEmpty()) continue;
                     long seen = o.optLong("seen", 0);
                     if (seen == 0) seen = now;
-                    if (seen < retireBefore) { pruned = true; continue; }
+                    // v2.14 (Stuart): a NAMED chat never retires —
+                    // an archived chat goes quiet, not deleted, and
+                    // it must stay in the list (its voice settings
+                    // stay reachable, and it returns with them if it
+                    // speaks again). Only placeholder entries (a
+                    // session that never earned a name) still retire
+                    // on the 30-day clock, as v1.69 intended.
+                    if (seen < retireBefore
+                            && o.optString("name").startsWith("Side chat ")) {
+                        pruned = true; continue;
+                    }
                     sideSessions.put(id, o.optString("name"));
                     synchronized (sideSessionSeen) { sideSessionSeen.put(id, seen); }
                 }
@@ -3629,7 +4033,7 @@ public class MainActivity extends Activity {
         // replies regardless of route; Stuart corrected the scope
         // the same day: the gate stays, the override is his manual
         // option for when he does want to hear replies on speaker.)
-        boolean routed = audioRouteOut();
+        boolean routed = replyRouteOut();
         boolean override = prefs.getBoolean("speaker_override", false);
         if (!routed && !override) {
             log("Main-chat reply received (" + text.length() + " chars) — not spoken:"
@@ -3707,7 +4111,7 @@ public class MainActivity extends Activity {
             speakText = liveChars >= text.length()
                     ? "" : text.substring(liveChars).trim();
         }
-        boolean routed = audioRouteOut();
+        boolean routed = replyRouteOut();
         boolean override = prefs.getBoolean("speaker_override", false);
         if (!routed && !override) {
             log("Side reply from " + sideName(sessionId) + " (" + text.length()
@@ -3748,7 +4152,12 @@ public class MainActivity extends Activity {
         return new java.text.DecimalFormat("0.00").format(v);
     }
 
-    /** Rebuild the per-chat rows in the settings panel. */
+    /** Rebuild the per-chat voice controls in the settings panel.
+     *  v2.14 (Stuart): two dependent selectors instead of a wall of
+     *  per-chat groups \u2014 pick the chat (from the ACTUAL side
+     *  chats, deduped by title as before), then the dependent
+     *  selector: that chat's voice, with its Speak / Pitch / Rate
+     *  rows under it. Same handlers and prefs as the old list. */
     void refreshSideChatsUi() {
         if (sideChatsBox == null) return;
         sideChatsBox.removeAllViews();
@@ -3757,11 +4166,8 @@ public class MainActivity extends Activity {
             ids = new java.util.ArrayList<>(sideSessions.keySet());
         }
         // Dedupe by title (v1.46): one chat can surface under several
-        // session IDs; show one row per resolved title, bound to the
-        // most recently seen session for that title. Placeholder
-        // titles ("Side chat <id8>") are unique per session, so they
-        // pass through untouched. Other sessions' profiles stay in
-        // prefs underneath.
+        // session IDs; one entry per resolved title, bound to the
+        // most recently seen session for that title.
         {
             java.util.Map<String, String> byTitle = new java.util.LinkedHashMap<>();
             java.util.Map<String, Long> bestSeen = new java.util.HashMap<>();
@@ -3780,80 +4186,124 @@ public class MainActivity extends Activity {
             }
             ids = new java.util.ArrayList<>(byTitle.values());
         }
+        boolean hadChats = !ids.isEmpty();
+        // v2.14: the archived display choice (Stuart prefers them
+        // shown; the choice is the user's). "Archived" is the app's
+        // honest proxy — a named chat not seen in 30 days; Muse's
+        // own archive flag never reaches the app. Default Shown.
+        if (!prefs.getBoolean("voices_show_archived", true)) {
+            long cutoff = System.currentTimeMillis() - 30L * 24 * 3600 * 1000;
+            java.util.List<String> active = new java.util.ArrayList<>();
+            for (String cid : ids) {
+                Long sn;
+                synchronized (sideSessionSeen) { sn = sideSessionSeen.get(cid); }
+                if (sn != null && sn.longValue() >= cutoff) active.add(cid);
+            }
+            ids = active;
+        }
         if (ids.isEmpty()) {
-            // v1.66: the voices card HIDES when empty (Palette).
-            if (cardVoicesView != null) cardVoicesView.setVisibility(android.view.View.GONE);
+            // v1.66: the voices card HIDES when empty (Palette) —
+            // unless chats exist but are all archived-hidden, where
+            // the toggle must stay reachable to bring them back.
+            if (!hadChats) {
+                if (cardVoicesView != null) cardVoicesView.setVisibility(android.view.View.GONE);
+                return;
+            }
+            if (cardVoicesView != null) cardVoicesView.setVisibility(android.view.View.VISIBLE);
+            addArchivedToggleRow();
             return;
         }
         if (cardVoicesView != null) cardVoicesView.setVisibility(android.view.View.VISIBLE);
-        boolean firstGroup = true;
-        for (final String id : ids) {
-            // v1.68 (Palette addendum): each chat is a GROUP —
-            // name as the label (the hex id NEVER displays), then
-            // four strip rows in the Console's grammar. Same
-            // handlers/prefs as the old button grid.
-            TextView name = new TextView(this);
-            name.setText(sideName(id));
-            name.setTextSize(13.5f);
-            name.setTextColor(0xFFEDE7F6);
-            if (fontTextSemi != null) name.setTypeface(fontTextSemi);
-            name.setSingleLine(true);
-            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
-                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            nameLp.setMargins(dp(2), firstGroup ? dp(4) : dp(16), 0, 0);
-            name.setLayoutParams(nameLp);
-            firstGroup = false;
-            sideChatsBox.addView(name);
+        if (voiceChatId == null || !ids.contains(voiceChatId)) {
+            voiceChatId = ids.get(0);
+        }
+        final java.util.List<String> chatIds = ids;
+        final String id = voiceChatId;
 
-            Row speakRow = makeRow("Speak", new android.view.View.OnClickListener() {
+        // Selector 1: the chat, from the actual side chats.
+        Row chatRow = makeRow("Chat", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                showChatSelectPicker(chatIds);
+            }
+        });
+        chatRow.state.setText(sideName(id) + " \u203a");
+        sideChatsBox.addView(chatRow.box);
+
+        Row speakRow = makeRow("Speak", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                prefs.edit().putBoolean("chatprof." + id + ".enabled",
+                        !chatEnabled(id)).apply();
+                refreshSideChatsUi();
+            }
+        });
+        rowToggle(speakRow, chatEnabled(id));
+        sideChatsBox.addView(speakRow.box);
+
+        // Selector 2 (dependent): the selected chat's voice.
+        String cv = chatVoice(id);
+        Row voiceRow = makeRow("Voice", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                showChatVoicePicker(id);
+            }
+        });
+        voiceRow.state.setText((cv == null || cv.isEmpty()
+                ? "Main voice" : SpeechText.prettyVoice(cv)) + " \u203a");
+        sideChatsBox.addView(voiceRow.box);
+
+        // v1.99 engine condition, unchanged: under Marmalade the
+        // pitch/rate steppers step aside (casting is the voice).
+        if (!"app.marmalade.tts".equals(effectiveEngine())) {
+            Row pitchRow = makeRow("Pitch", new android.view.View.OnClickListener() {
                 @Override public void onClick(android.view.View v) {
-                    prefs.edit().putBoolean("chatprof." + id + ".enabled",
-                            !chatEnabled(id)).apply();
+                    prefs.edit().putFloat("chatprof." + id + ".pitch",
+                            nextProfileStep(chatPitch(id))).apply();
                     refreshSideChatsUi();
                 }
             });
-            rowToggle(speakRow, chatEnabled(id));
-            sideChatsBox.addView(speakRow.box);
+            pitchRow.state.setText(fmtStep(chatPitch(id)));
+            sideChatsBox.addView(pitchRow.box);
 
-            String cv = chatVoice(id);
-            Row voiceRow = makeRow("Voice", new android.view.View.OnClickListener() {
+            Row rateRow = makeRow("Rate", new android.view.View.OnClickListener() {
                 @Override public void onClick(android.view.View v) {
-                    showChatVoicePicker(id);
+                    prefs.edit().putFloat("chatprof." + id + ".rate",
+                            nextProfileStep(chatRate(id))).apply();
+                    refreshSideChatsUi();
                 }
             });
-            voiceRow.state.setText((cv == null || cv.isEmpty()
-                    ? "Main voice" : SpeechText.prettyVoice(cv)) + " ›");
-            sideChatsBox.addView(voiceRow.box);
-
-            // v1.99: engine-conditional rows (Stuart's spec) — when
-            // the EFFECTIVE engine is Marmalade, per-chat casting is
-            // the voice choice itself, so the pitch/rate steppers
-            // step aside. The engine is global in this app (there is
-            // no per-chat engine pin), so the effective engine is the
-            // one engine for every row.
-            if (!"app.marmalade.tts".equals(effectiveEngine())) {
-                Row pitchRow = makeRow("Pitch", new android.view.View.OnClickListener() {
-                    @Override public void onClick(android.view.View v) {
-                        prefs.edit().putFloat("chatprof." + id + ".pitch",
-                                nextProfileStep(chatPitch(id))).apply();
-                        refreshSideChatsUi();
-                    }
-                });
-                pitchRow.state.setText(fmtStep(chatPitch(id)));
-                sideChatsBox.addView(pitchRow.box);
-
-                Row rateRow = makeRow("Rate", new android.view.View.OnClickListener() {
-                    @Override public void onClick(android.view.View v) {
-                        prefs.edit().putFloat("chatprof." + id + ".rate",
-                                nextProfileStep(chatRate(id))).apply();
-                        refreshSideChatsUi();
-                    }
-                });
-                rateRow.state.setText(fmtStep(chatRate(id)));
-                sideChatsBox.addView(rateRow.box);
-            }
+            rateRow.state.setText(fmtStep(chatRate(id)));
+            sideChatsBox.addView(rateRow.box);
         }
+        addArchivedToggleRow();
+    }
+
+    /** v2.14: the archived-chats display toggle for the selector. */
+    void addArchivedToggleRow() {
+        final boolean shown = prefs.getBoolean("voices_show_archived", true);
+        Row t = makeRow("Archived chats", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                prefs.edit().putBoolean("voices_show_archived", !shown).apply();
+                refreshSideChatsUi();
+            }
+        });
+        t.state.setText(shown ? "Shown" : "Hidden");
+        sideChatsBox.addView(t.box);
+    }
+
+    /** v2.14: the chat selector \u2014 the actual side chats, by title. */
+    void showChatSelectPicker(final java.util.List<String> chatIds) {
+        CharSequence[] labels = new CharSequence[chatIds.size()];
+        for (int i = 0; i < chatIds.size(); i++) {
+            labels[i] = sideName(chatIds.get(i));
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Choose a side chat")
+                .setItems(labels, new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        voiceChatId = chatIds.get(w);
+                        refreshSideChatsUi();
+                    }
+                })
+                .show();
     }
 
     /** Voice picker for one side chat (same catalog as the main picker). */
@@ -3967,15 +4417,21 @@ public class MainActivity extends Activity {
     void maybeScheduleReconnect(String reason) {
         if (!linkWanted || destroyed) return;
         if (!prefs.getBoolean("auto_connect", false)) return;
-        if (reconnectAttempts >= 3) {
-            log("Link lost (" + reason + ") — gave up after 3 reconnect attempts."
-                    + " Tap Connect to retry.");
-            return;
-        }
+        // v2.22: no give-up at 3. While auto-connect is on and the
+        // link is wanted, retries continue with backoff — 5s, 15s,
+        // 30s, 60s, then every 120s — and each attempt runs the full
+        // connect path (a fresh LinkClient, a fresh fetch_vms), so a
+        // VM that moved or a route that healed is picked up without
+        // a manual tap. Turning auto-connect off, or disconnecting,
+        // stops the chain (the guards above + the callback removals
+        // on those paths).
         reconnectAttempts++;
-        long delay = reconnectAttempts == 1 ? 5000 : reconnectAttempts == 2 ? 15000 : 30000;
+        long delay = reconnectAttempts == 1 ? 5000
+                : reconnectAttempts == 2 ? 15000
+                : reconnectAttempts == 3 ? 30000
+                : reconnectAttempts == 4 ? 60000 : 120000;
         log("Link lost (" + reason + ") — auto-reconnect attempt " + reconnectAttempts
-                + " of 3 in " + (delay / 1000) + "s…");
+                + " in " + (delay / 1000) + "s…");
         ui.removeCallbacks(reconnectRunnable);
         ui.postDelayed(reconnectRunnable, delay);
     }
@@ -3987,6 +4443,12 @@ public class MainActivity extends Activity {
     }
 
     void startKeepAlive() {
+        // v2.21: while the headphone monitor runs, its foreground
+        // service already shields the process — a second
+        // keep-alive would add only its notification row. The
+        // link service runs solely as the only shield (monitor
+        // off), and toggleBtSignal hands the shield over.
+        if (prefs.getBoolean(MonitorService.KEY_MONITORING, true)) return;
         try {
             Intent i = new Intent(this, LinkKeepAliveService.class);
             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i);
@@ -4395,10 +4857,10 @@ public class MainActivity extends Activity {
                 new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                         mode == 2 ? new int[]{0xFFE53935, 0xFF8E244D}
-                                : mode == 1 ? new int[]{0xFF7E57C2, 0xFF4527A0}
-                                : new int[]{0xFF9B5DE5, 0xFF5E2B97});
+                                : mode == 1 ? Th.corePairPressed()
+                                : Th.corePair());
         g.setCornerRadius(dp(18));
-        g.setStroke(dp(2), mode == 2 ? 0xFFFFCDD2 : 0xFFD1C4E9);
+        g.setStroke(dp(2), mode == 2 ? 0xFFFFCDD2 : Th.softStroke());
         talkBar.setBackground(g);
         if (talkMainLabel != null) {
             talkMainLabel.setTextColor(0xFFFFFFFF);
@@ -4437,6 +4899,7 @@ public class MainActivity extends Activity {
         if (logTickerView != null) logTickerView.setVisibility(settingsShown
                 ? android.view.View.GONE : android.view.View.VISIBLE);
         if (settingsButton != null) refreshCogIcon();
+        placeChecklist();
     }
 
     void setStatus(final String text) {
@@ -4463,7 +4926,7 @@ public class MainActivity extends Activity {
         setupBox.setVisibility(setupShown ? android.view.View.VISIBLE : android.view.View.GONE);
         if (rowSetupToggle != null) {
             rowSetupToggle.state.setText(setupShown ? "Shown" : "Hidden");
-            rowSetupToggle.state.setTextColor(setupShown ? 0xFFCBBDEE : 0xFF9AA3B5);
+            rowSetupToggle.state.setTextColor(setupShown ? Th.accent : 0xFF9AA3B5);
         }
     }
 
@@ -4737,7 +5200,7 @@ public class MainActivity extends Activity {
             TextView marker = new TextView(this);
             marker.setText("● NEW");
             marker.setTextSize(12);
-            marker.setTextColor(0xFFA78BFA);
+            marker.setTextColor(Th.accent);
             if (fontTextSemi != null) marker.setTypeface(fontTextSemi);
             LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
                     LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
@@ -5125,16 +5588,16 @@ public class MainActivity extends Activity {
         if (fresh) sb.append("  ● NEW");
         int end = sb.length();
         sb.setSpan(new android.text.style.ForegroundColorSpan(
-                you ? 0xFFB9A9E8 : 0xFFF4F0FF),
+                you ? Th.accent : 0xFFF4F0FF),
                 0, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if (fresh) {
             sb.setSpan(new android.text.style.ForegroundColorSpan(
-                    0xFFA78BFA), end - 5, end,
+                    Th.accent), end - 5, end,
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             android.graphics.drawable.GradientDrawable frame =
                     new android.graphics.drawable.GradientDrawable();
             frame.setColor(0x26A78BFA);
-            frame.setStroke(dp(1), 0xFFA78BFA);
+            frame.setStroke(dp(1), Th.accent);
             frame.setCornerRadius(dp(10));
             ev.setBackground(frame);
         }
@@ -5291,6 +5754,759 @@ public class MainActivity extends Activity {
      * now (accessibility key service on) or the VOLUME (off)?
      * Refreshed live by the settings observer, not just at startup.
      */
+    /** v2.12: live states for the SETUP CHECKLIST card. Refreshed
+     *  when the card is built and on every resume, so returning
+     *  from a system settings page shows the step done. */
+
+    /** v2.14: the user's own Muse's name (their avatar name).
+     *  Default "Muse" — the app speaks of THEIR Muse, never of
+     *  the builder's. Set via the Provisioning "Muse's name" row. */
+    String agentName() {
+        String n = prefs != null ? prefs.getString("agent_name", "") : "";
+        return n == null || n.trim().isEmpty() ? "Muse" : n.trim();
+    }
+
+    void refreshAgentNameRow() {
+        if (rowAgentName != null) {
+            rowAgentName.state.setText(agentName() + " \u203a");
+        }
+        if (appTitleView != null) {
+            ((TextView) appTitleView).setText(
+                    agentName().toUpperCase(java.util.Locale.US)
+                            + " WALKIE-TALKIE" + appTitleVer);
+        }
+        if (chatField != null) {
+            chatField.setHint("Message to " + agentName() + "\u2026");
+        }
+    }
+
+    void showAgentNameDialog() {
+        final EditText input = new EditText(this);
+        input.setHint("Your Muse's name");
+        input.setText(prefs.getString("agent_name", ""));
+        input.setSingleLine(true);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        box.addView(input);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Your Muse's name")
+                .setView(box)
+                .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        String n = input.getText().toString().trim();
+                        prefs.edit().putString("agent_name", n).apply();
+                        SpeechState.setSpeakerLabel(agentName());
+                        refreshAgentNameRow();
+                        WalkieWidget.refresh(MainActivity.this);
+                        log("Muse's name set to " + agentName() + ".");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+
+    /** v2.14: a sub-header inside the SETUP & SYSTEM door —
+     *  a label, never a card (Palette's one-door ruling). */
+    TextView makeSubHeader(String text) {
+        TextView h = new TextView(this);
+        h.setText(text);
+        h.setTextSize(11.5f);
+        h.setTextColor(Th.accent);
+        if (fontTextSemi != null) h.setTypeface(fontTextSemi);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(2), dp(14), 0, dp(4));
+        h.setLayoutParams(lp);
+        return h;
+    }
+
+    /** v2.14: the theme picker — six names, current checked.
+     *  Choosing saves the pref and rebuilds the activity so every
+     *  surface takes the new theme at once. */
+    void showThemePicker() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Theme")
+                .setSingleChoiceItems(Th.NAMES, Th.idx,
+                        new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        prefs.edit().putString("app_theme", Th.NAMES[w]).apply();
+                        d.dismiss();
+                        WalkieWidget.refresh(MainActivity.this);
+                        recreate();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** v2.14: the route that counts for READING REPLIES aloud.
+     *  Car mode always counts (a private space). A headphones/BT
+     *  route counts when the user wants headphone read-out
+     *  (route_headphones_speak, default ON — the app's historic
+     *  behaviour, now a choice made in setup). */
+    boolean replyRouteOut() {
+        try {
+            if (SpeechFocus.carMode(this)) return true;
+        } catch (Exception e) { /* fall through to the route check */ }
+        if (!prefs.getBoolean("route_headphones_speak", true)) return false;
+        return audioRouteOut();
+    }
+
+    /** v2.14: the SETUP & SYSTEM door's state-driven placement
+     *  and the checklist's presentation. While setup is
+     *  incomplete (and not put away), the door sits at the TOP
+     *  of the Console, open, one step at a time, with the theme
+     *  offer riding first while it is untaken. The moment setup
+     *  completes the door sinks to the bottom, the full list
+     *  returns, and it stays there — one door, moving (Palette). */
+    void placeChecklist() {
+        if (cardDeepView == null || settingsBox == null
+                || rowCheckConn == null) return;
+        LinearLayout deepBody = groupBodyOf.get(cardDeepView);
+        if (deepBody == null) return;
+        boolean dismissed = prefs.getBoolean("setup_checklist_dismissed", false);
+        // v2.16: the door never promotes now — the full-screen
+        // wizard owns first run; the door keeps the full list.
+        boolean surfaced = false;
+        boolean wasSurfaced = checklistSurfaced;
+        if (cardDeepView.getParent() == settingsBox) {
+            settingsBox.removeView(cardDeepView);
+            int idx;
+            if (surfaced) {
+                idx = (rowTheme != null && rowTheme.box.getParent() == settingsBox)
+                        ? 1 : 0;
+            } else {
+                idx = settingsBox.getChildCount();
+            }
+            settingsBox.addView(cardDeepView, idx);
+        }
+        if (surfaced) deepBody.setVisibility(android.view.View.VISIBLE);
+        boolean themeChosen = prefs.getString("app_theme", null) != null;
+        if (rowTheme != null) {
+            android.view.ViewGroup cur =
+                    (android.view.ViewGroup) rowTheme.box.getParent();
+            if (surfaced && !themeChosen) {
+                if (cur != deepBody) {
+                    if (cur != null) cur.removeView(rowTheme.box);
+                    deepBody.addView(rowTheme.box, 1);
+                }
+            } else if (cur != settingsBox) {
+                if (cur != null) cur.removeView(rowTheme.box);
+                settingsBox.addView(rowTheme.box, 0);
+            }
+            rowTheme.state.setText(Th.name() + " \u203a");
+        }
+        Row[] gating = new Row[]{ rowCheckConn, rowCheckMic, rowCheckKeys,
+                rowCheckBattery, rowCheckNotif, rowCheckWidget, rowCheckTest };
+        if (surfaced) {
+            for (int i = 0; i < gating.length; i++) {
+                gating[i].box.setVisibility(i == lastCheckStep
+                        ? android.view.View.VISIBLE : android.view.View.GONE);
+            }
+            if (rowCheckEngine != null) {
+                rowCheckEngine.box.setVisibility(android.view.View.GONE);
+            }
+            boolean spkSeen = prefs.getBoolean("route_q_speaker_seen", false);
+            boolean hpSeen = prefs.getBoolean("route_q_headphones_seen", false);
+            boolean showSpk = lastCheckStep < 0 && !spkSeen;
+            boolean showHp = lastCheckStep < 0 && spkSeen && !hpSeen;
+            if (rowCheckSpeaker != null) {
+                rowCheckSpeaker.box.setVisibility(showSpk
+                        ? android.view.View.VISIBLE : android.view.View.GONE);
+            }
+            if (rowCheckHeadphones != null) {
+                rowCheckHeadphones.box.setVisibility(showHp
+                        ? android.view.View.VISIBLE : android.view.View.GONE);
+            }
+            if (rowCheckDismiss != null) {
+                rowCheckDismiss.box.setVisibility(android.view.View.VISIBLE);
+            }
+            if (checkStepLabel != null) {
+                checkStepLabel.setVisibility(android.view.View.VISIBLE);
+                checkStepLabel.setText(lastCheckStep >= 0
+                        ? "Step " + (lastCheckStep + 1) + " of "
+                                + gating.length + " — one thing at a time."
+                        : "Two quick choices about hearing replies.");
+            }
+        } else {
+            for (Row r : gating) r.box.setVisibility(android.view.View.VISIBLE);
+            if (rowCheckEngine != null) {
+                rowCheckEngine.box.setVisibility(android.view.View.VISIBLE);
+            }
+            if (rowCheckSpeaker != null) {
+                rowCheckSpeaker.box.setVisibility(android.view.View.VISIBLE);
+            }
+            if (rowCheckHeadphones != null) {
+                rowCheckHeadphones.box.setVisibility(android.view.View.VISIBLE);
+            }
+            if (rowCheckDismiss != null) {
+                rowCheckDismiss.box.setVisibility(android.view.View.GONE);
+            }
+            if (checkStepLabel != null) {
+                checkStepLabel.setVisibility(android.view.View.GONE);
+            }
+            if (wasSurfaced && lastCheckStep < 0) {
+                log("Setup complete — the checklist now lives at"
+                        + " the bottom of Settings, in SETUP & SYSTEM.");
+            }
+        }
+        checklistSurfaced = surfaced;
+    }
+
+
+    // ---------- v2.16: the first-run wizard (Stuart) ----------
+    // Full screen, one step at a time, Next for the next screen.
+    // It is the ONLY first-run surface: it opens solely for an
+    // install that is not already set up (no token latched at
+    // first run of this version) and has not put setup away.
+    // The checklist in SETUP & SYSTEM remains the full list for
+    // recovery; its rows carry the very actions the wizard's
+    // buttons press, so the two can never drift apart.
+
+    void buildWizard() {
+        wizardRoot = new android.widget.FrameLayout(this);
+        wizardRoot.setBackgroundColor(Th.bg);
+        wizardRoot.setVisibility(android.view.View.GONE);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(28), dp(44), dp(28), dp(24));
+        wizardRoot.addView(col, new android.widget.FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        wizTitle = new TextView(this);
+        wizTitle.setTextSize(26);
+        wizTitle.setTextColor(Th.text);
+        if (fontTextSemi != null) wizTitle.setTypeface(fontTextSemi);
+        col.addView(wizTitle);
+        wizBody = new TextView(this);
+        wizBody.setTextSize(15);
+        wizBody.setTextColor(Th.text);
+        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        bLp.setMargins(0, dp(12), 0, 0);
+        wizBody.setLayoutParams(bLp);
+        col.addView(wizBody);
+        wizState = new TextView(this);
+        wizState.setTextSize(14);
+        wizState.setTextColor(Th.accent);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        sLp.setMargins(0, dp(10), 0, 0);
+        wizState.setLayoutParams(sLp);
+        col.addView(wizState);
+        wizContent = new LinearLayout(this);
+        wizContent.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        cLp.setMargins(0, dp(22), 0, 0);
+        wizContent.setLayoutParams(cLp);
+        col.addView(wizContent);
+        android.view.View spacer = new android.view.View(this);
+        col.addView(spacer, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        wizBackBtn = wizNavButton("Back", false, new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                if (wizardStep > 0) showWizardStep(wizardStep - 1);
+            }
+        });
+        nav.addView(wizBackBtn, new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        wizLaterBtn = new TextView(this);
+        wizLaterBtn.setText("Set up later");
+        wizLaterBtn.setTextSize(13.5f);
+        wizLaterBtn.setTextColor(Th.dim);
+        wizLaterBtn.setGravity(android.view.Gravity.CENTER);
+        wizLaterBtn.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                prefs.edit().putBoolean("setup_checklist_dismissed", true)
+                        .remove("wizard_resume_step").apply();
+                log("Setup put away — the full checklist lives"
+                        + " under Settings, SETUP & SYSTEM.");
+                closeWizard();
+            }
+        });
+        nav.addView(wizLaterBtn, new LinearLayout.LayoutParams(
+                0, LayoutParams.WRAP_CONTENT, 1f));
+        wizNextBtn = wizNavButton("Next", true, new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                if (wizardStep >= 10) {
+                    closeWizard();
+                } else {
+                    showWizardStep(wizardStep + 1);
+                }
+            }
+        });
+        nav.addView(wizNextBtn, new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        col.addView(nav);
+        windowRoot.addView(wizardRoot,
+                new android.widget.FrameLayout.LayoutParams(
+                        LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    TextView wizNavButton(String label, boolean primary,
+            android.view.View.OnClickListener click) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(15);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setMinWidth(dp(96));
+        t.setMinHeight(dp(50));
+        t.setPadding(dp(18), 0, dp(18), 0);
+        if (primary) {
+            t.setBackground(stripBg(Th.hero, Th.hero, 12));
+            t.setTextColor(0xFFFFFFFF);
+        } else {
+            t.setBackground(stripBg(0x14FFFFFF, 0x26FFFFFF, 12));
+            t.setTextColor(Th.text);
+        }
+        t.setOnClickListener(click);
+        return t;
+    }
+
+    TextView wizOption(String label, boolean selected,
+            android.view.View.OnClickListener click) {
+        TextView t = new TextView(this);
+        t.setText(selected ? label + " — current" : label);
+        t.setTextSize(15);
+        t.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        t.setMinHeight(dp(52));
+        t.setPadding(dp(14), dp(6), dp(14), dp(6));
+        t.setBackground(stripBg(selected ? Th.hero : 0x14FFFFFF,
+                selected ? Th.hero : 0x26FFFFFF, 12));
+        t.setTextColor(selected ? 0xFFFFFFFF : Th.text);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(8), 0, 0);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(click);
+        return t;
+    }
+
+    void openWizard(int step) {
+        if (wizardRoot == null) return;
+        wizardShown = true;
+        wizardRoot.setVisibility(android.view.View.VISIBLE);
+        showWizardStep(step);
+    }
+
+    void closeWizard() {
+        wizardShown = false;
+        prefs.edit().remove("wizard_resume_step").apply();
+        if (wizardRoot != null) {
+            wizardRoot.setVisibility(android.view.View.GONE);
+        }
+    }
+
+    void refreshWizard() {
+        if (wizardShown && wizardRoot != null
+                && wizardRoot.getVisibility() == android.view.View.VISIBLE) {
+            showWizardStep(wizardStep);
+        }
+    }
+
+    /** Leave the wizard for the Console's sign-in rows. */
+    void openDoorFromWizard() {
+        closeWizard();
+        if (!settingsShown) toggleSettings();
+        LinearLayout deepBody = groupBodyOf.get(cardDeepView);
+        if (deepBody != null) {
+            deepBody.setVisibility(android.view.View.VISIBLE);
+        }
+    }
+
+    void wizAction(String label, android.view.View.OnClickListener click) {
+        wizContent.addView(wizOption(label, false, click));
+    }
+
+    void showWizardStep(int step) {
+        wizardStep = step;
+        wizContent.removeAllViews();
+        wizBackBtn.setVisibility(step == 0 || step == 10
+                ? android.view.View.GONE : android.view.View.VISIBLE);
+        wizLaterBtn.setVisibility(step == 10
+                ? android.view.View.GONE : android.view.View.VISIBLE);
+        wizNextBtn.setText(step == 10 ? "Start using the walkie"
+                : step == 9 ? "Finish" : "Next");
+        String tok = prefs.getString("sdk_token", "");
+        boolean hasToken = tok != null && !tok.trim().isEmpty();
+        switch (step) {
+            case 0: {
+                wizTitle.setText("Make it yours");
+                wizBody.setText("Pick a colour theme. This is an"
+                        + " offer, not a test — you can change it"
+                        + " any time in Settings.");
+                wizState.setText("");
+                for (int i = 0; i < Th.NAMES.length; i++) {
+                    final int w = i;
+                    wizContent.addView(wizOption(Th.NAMES[i], i == Th.idx,
+                            new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            prefs.edit().putString("app_theme", Th.NAMES[w])
+                                    .putInt("wizard_resume_step", 0).apply();
+                            WalkieWidget.refresh(MainActivity.this);
+                            recreate();
+                        }
+                    }));
+                }
+                break;
+            }
+            case 1: {
+                wizTitle.setText("Connect to your Muse");
+                wizBody.setText("The walkie talks to your own"
+                        + " Muse, on your own account — nothing"
+                        + " is shared with anyone else's.");
+                wizState.setText(linkConnected ? "Connected"
+                        : "Not connected");
+                if (!hasToken) {
+                    wizAction("Enter your token & sign in",
+                            new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            openDoorFromWizard();
+                        }
+                    });
+                } else {
+                    wizAction(linkConnected ? "Disconnect" : "Connect",
+                            new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            toggleLink();
+                            ui.postDelayed(new Runnable() {
+                                @Override public void run() { refreshWizard(); }
+                            }, 700);
+                        }
+                    });
+                }
+                break;
+            }
+            case 2: {
+                boolean ok = checkSelfPermission(
+                        android.Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED;
+                wizTitle.setText("Microphone");
+                wizBody.setText("The walkie records your voice"
+                        + " notes with the microphone — only while"
+                        + " you hold to talk.");
+                wizState.setText(ok ? "Allowed" : "Not allowed yet");
+                if (!ok) {
+                    wizAction("Allow the microphone",
+                            new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            rowCheckMic.box.performClick();
+                        }
+                    });
+                }
+                break;
+            }
+            case 3: {
+                boolean ok = keyServiceEnabled();
+                wizTitle.setText("Volume keys");
+                wizBody.setText("With the key service on, Volume"
+                        + " Down is talk and Volume Up repeats the"
+                        + " last reply — from any app, screen off"
+                        + " included. Turn on \u201cAlli"
+                        + " Walkie-Talkie keys\u201d on the next"
+                        + " screen.");
+                wizState.setText(ok ? "Keys are on" : "Keys are off");
+                if (!ok) {
+                    wizAction("Open Accessibility settings",
+                            new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            rowCheckKeys.box.performClick();
+                        }
+                    });
+                }
+                break;
+            }
+            case 4: {
+                // v2.17 (Stuart): battery and notifications are
+                // ONE permissions step, not two screens.
+                boolean battOk = false;
+                try {
+                    android.os.PowerManager pm = (android.os.PowerManager)
+                            getSystemService(Context.POWER_SERVICE);
+                    battOk = pm != null && pm.isIgnoringBatteryOptimizations(
+                            getPackageName());
+                } catch (Exception e) { /* not exempt */ }
+                boolean notifOk = android.os.Build.VERSION.SDK_INT < 33
+                        || checkSelfPermission(
+                                android.Manifest.permission.POST_NOTIFICATIONS)
+                                == PackageManager.PERMISSION_GRANTED;
+                wizTitle.setText("Permissions");
+                wizBody.setText("Two permissions, one screen."
+                        + " Battery keeps the link alive — Android"
+                        + " puts apps to sleep, and a sleeping"
+                        + " walkie misses replies; the"
+                        + " never-sleeping list and a Recents pin"
+                        + " help too. Notifications carry the"
+                        + " small keys-live status.");
+                wizState.setText("");
+                TextView bLab = new TextView(this);
+                bLab.setTextSize(14);
+                bLab.setTextColor(Th.accent);
+                bLab.setText("Battery — " + (battOk
+                        ? "allowed to run" : "Android may put it to sleep"));
+                wizContent.addView(bLab);
+                if (!battOk) {
+                    wizAction("Allow background running",
+                            new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            rowCheckBattery.box.performClick();
+                        }
+                    });
+                }
+                TextView nLab = new TextView(this);
+                nLab.setTextSize(14);
+                nLab.setTextColor(Th.accent);
+                LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(
+                        LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+                nLp.setMargins(0, dp(16), 0, 0);
+                nLab.setLayoutParams(nLp);
+                nLab.setText("Notifications — " + (notifOk
+                        ? "allowed" : "not allowed yet"));
+                wizContent.addView(nLab);
+                if (!notifOk) {
+                    wizAction("Allow notifications",
+                            new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            rowCheckNotif.box.performClick();
+                        }
+                    });
+                }
+                break;
+            }
+            case 5: {
+                boolean ok = false;
+                try {
+                    int[] ids = android.appwidget.AppWidgetManager
+                            .getInstance(this).getAppWidgetIds(
+                                    new android.content.ComponentName(
+                                            this, WalkieWidget.class));
+                    ok = ids != null && ids.length > 0;
+                } catch (Exception e) { /* no widget */ }
+                wizTitle.setText("Home-screen widget");
+                wizBody.setText("The widget puts Talk, Repeat and"
+                        + " the speech mode on your home screen,"
+                        + " and shows the walkie's state.");
+                wizState.setText(ok ? "Widget added" : "Not added yet");
+                if (!ok) {
+                    wizAction("Add the widget",
+                            new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            rowCheckWidget.box.performClick();
+                        }
+                    });
+                }
+                break;
+            }
+            case 6: {
+                String eng = effectiveEngine();
+                wizTitle.setText("Speech engine");
+                wizBody.setText("Any engine works. The setup this"
+                        + " app is tuned with is Marmalade with the"
+                        + " Kokoro voice pack — the Heart voice is"
+                        + " the recommended start.");
+                wizState.setText("Current: " + (eng == null
+                        || eng.isEmpty() ? "system default" : eng));
+                wizAction("Choose the speech engine",
+                        new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        showEnginePicker();
+                    }
+                });
+                break;
+            }
+            case 7: {
+                final boolean on = prefs.getBoolean("speaker_override", false);
+                wizTitle.setText("Hear replies on the speaker?");
+                wizBody.setText("Replies normally speak only into"
+                        + " headphones or a car — never out loud in"
+                        + " a room. If you're mostly somewhere"
+                        + " private, the speaker can speak too.");
+                wizState.setText("");
+                wizContent.addView(wizOption("Yes — read on the speaker",
+                        on, new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        prefs.edit().putBoolean("speaker_override", true)
+                                .putBoolean("route_q_speaker_seen", true).apply();
+                        refreshSpeakerOverrideButton();
+                        showWizardStep(7);
+                    }
+                }));
+                wizContent.addView(wizOption("No — headphones or car only",
+                        !on, new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        prefs.edit().putBoolean("speaker_override", false)
+                                .putBoolean("route_q_speaker_seen", true).apply();
+                        refreshSpeakerOverrideButton();
+                        showWizardStep(7);
+                    }
+                }));
+                break;
+            }
+            case 8: {
+                final boolean on = prefs.getBoolean("route_headphones_speak", true);
+                wizTitle.setText("Hear replies in headphones?");
+                wizBody.setText("When headphones connect, replies"
+                        + " can read themselves aloud into them."
+                        + " If you wear headphones for music and"
+                        + " don't want replies over it, say no —"
+                        + " the car still counts either way.");
+                wizState.setText("");
+                wizContent.addView(wizOption("Yes — read into headphones",
+                        on, new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        prefs.edit().putBoolean("route_headphones_speak", true)
+                                .putBoolean("route_q_headphones_seen", true).apply();
+                        showWizardStep(8);
+                    }
+                }));
+                wizContent.addView(wizOption("No — keep headphones for music",
+                        !on, new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        prefs.edit().putBoolean("route_headphones_speak", false)
+                                .putBoolean("route_q_headphones_seen", true).apply();
+                        showWizardStep(8);
+                    }
+                }));
+                break;
+            }
+            case 9: {
+                boolean ok = keyServiceEnabled();
+                wizTitle.setText("Test the volume keys");
+                wizBody.setText("Press Volume Up — you should"
+                        + " hear the last reply repeated. Volume"
+                        + " Down is talk: hold it, speak, let go"
+                        + " to send.");
+                wizState.setText(ok ? "Keys are on — try them"
+                        : "Keys are off");
+                if (!ok) {
+                    wizAction("Open Accessibility settings",
+                            new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            rowCheckTest.box.performClick();
+                        }
+                    });
+                }
+                break;
+            }
+            default: {
+                wizTitle.setText("You're set up");
+                wizBody.setText("Hold anywhere on the main screen"
+                        + " — or hold Volume Down anywhere — and"
+                        + " talk. The full checklist lives under"
+                        + " Settings, in SETUP & SYSTEM, if"
+                        + " anything ever needs redoing.");
+                wizState.setText("");
+                break;
+            }
+        }
+    }
+
+    void refreshChecklist() {
+        if (rowCheckConn != null) {
+            rowCheckConn.state.setText(linkConnected ? "Connected" : "Not connected");
+            rowCheckConn.state.setTextColor(linkConnected ? Th.accent : 0xFF9AA3B5);
+            rowCheckConn.label.setTextColor(linkConnected ? Th.text : 0xFF9AA3B5);
+        }
+        if (rowCheckMic != null) {
+            boolean ok = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED;
+            rowCheckMic.state.setText(ok ? "Granted" : "Tap to allow ›");
+            rowCheckMic.state.setTextColor(ok ? Th.accent : 0xFF9AA3B5);
+        }
+        if (rowCheckKeys != null) {
+            boolean ok = keyServiceEnabled();
+            rowCheckKeys.state.setText(ok ? "ON" : "Tap to open ›");
+            rowCheckKeys.state.setTextColor(ok ? Th.accent : 0xFF9AA3B5);
+            rowCheckKeys.label.setTextColor(ok ? Th.text : 0xFF9AA3B5);
+        }
+        if (rowCheckBattery != null) {
+            boolean ok = false;
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager)
+                        getSystemService(Context.POWER_SERVICE);
+                ok = pm != null
+                        && pm.isIgnoringBatteryOptimizations(getPackageName());
+            } catch (Exception e) { /* state stays Tap */ }
+            rowCheckBattery.state.setText(ok ? "Exempt" : "Tap to exempt ›");
+            rowCheckBattery.state.setTextColor(ok ? Th.accent : 0xFF9AA3B5);
+        }
+        if (rowCheckNotif != null) {
+            boolean ok = android.os.Build.VERSION.SDK_INT < 33
+                    || checkSelfPermission(
+                            android.Manifest.permission.POST_NOTIFICATIONS)
+                            == PackageManager.PERMISSION_GRANTED;
+            rowCheckNotif.state.setText(ok ? "Granted" : "Tap to open ›");
+            rowCheckNotif.state.setTextColor(ok ? Th.accent : 0xFF9AA3B5);
+        }
+        if (rowCheckWidget != null) {
+            boolean ok = false;
+            try {
+                int[] ids = android.appwidget.AppWidgetManager.getInstance(this)
+                        .getAppWidgetIds(new android.content.ComponentName(
+                                this, WalkieWidget.class));
+                ok = ids != null && ids.length > 0;
+            } catch (Exception e) { /* state stays Tap */ }
+            rowCheckWidget.state.setText(ok ? "Added" : "Tap to add ›");
+            rowCheckWidget.state.setTextColor(ok ? Th.accent : 0xFF9AA3B5);
+        }
+        if (rowCheckEngine != null) {
+            String chosen = prefs.getString("tts_engine", "");
+            rowCheckEngine.state.setText((chosen == null || chosen.isEmpty()
+                    ? "System default" : chosen) + " ›");
+        }
+        if (rowCheckSpeaker != null) {
+            boolean on = prefs.getBoolean("speaker_override", false);
+            rowCheckSpeaker.state.setText(on ? "ON" : "Off");
+            rowCheckSpeaker.state.setTextColor(on ? Th.accent : 0xFF9AA3B5);
+        }
+        if (rowCheckHeadphones != null) {
+            boolean on = prefs.getBoolean("route_headphones_speak", true);
+            rowCheckHeadphones.state.setText(on ? "ON" : "Off");
+            rowCheckHeadphones.state.setTextColor(on ? Th.accent : 0xFF9AA3B5);
+        }
+        if (rowCheckTest != null) {
+            rowCheckTest.state.setText("Try Vol Up ›");
+        }
+        // v2.14: the stepper's step — the first functional step
+        // not yet done. (Engine is a recommendation, not a gate;
+        // the key test completes when the keys are on.)
+        boolean micOk = checkSelfPermission(
+                android.Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean battOk = false;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager)
+                    getSystemService(Context.POWER_SERVICE);
+            battOk = pm != null
+                    && pm.isIgnoringBatteryOptimizations(getPackageName());
+        } catch (Exception e) { /* not exempt */ }
+        boolean notifOk = android.os.Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(
+                        android.Manifest.permission.POST_NOTIFICATIONS)
+                        == PackageManager.PERMISSION_GRANTED;
+        boolean widOk = false;
+        try {
+            int[] wids = android.appwidget.AppWidgetManager.getInstance(this)
+                    .getAppWidgetIds(new android.content.ComponentName(
+                            this, WalkieWidget.class));
+            widOk = wids != null && wids.length > 0;
+        } catch (Exception e) { /* no widget */ }
+        boolean[] gating = new boolean[]{ linkConnected, micOk,
+                keyServiceEnabled(), battOk, notifOk, widOk,
+                keyServiceEnabled() };
+        int step = -1;
+        for (int i = 0; i < gating.length; i++) {
+            if (!gating[i]) { step = i; break; }
+        }
+        lastCheckStep = step;
+        placeChecklist();
+    }
+
     void refreshKeyStateButton() {
         if (keyStateButton == null) return;
         // v1.56: text-only chip (Amendment A catch 7).
@@ -5347,7 +6563,7 @@ public class MainActivity extends Activity {
         logView.setVisibility(logShown ? android.view.View.VISIBLE : android.view.View.GONE);
         if (rowLog != null) {
             rowLog.state.setText(logShown ? "Shown" : "Hidden");
-            rowLog.state.setTextColor(logShown ? 0xFFCBBDEE : 0xFF9AA3B5);
+            rowLog.state.setTextColor(logShown ? Th.accent : 0xFF9AA3B5);
         }
     }
 
@@ -5436,6 +6652,15 @@ public class MainActivity extends Activity {
         drainAnnouncements();
         refreshVolumeButton();
         refreshKeyStateButton();
+        refreshChecklist();
+        refreshWizard();
+        // v2.20: the widget can change the mode and the speaker
+        // override while the app is away (ModeReceiver /
+        // SpeakerReceiver write the same prefs). Re-read both
+        // surfaces on resume so the in-app controls can never
+        // show a state the widget already moved past.
+        refreshModeUi();
+        refreshSpeakerOverrideButton();
         if (settingsObserver != null) {
             try {
                 getContentResolver().registerContentObserver(

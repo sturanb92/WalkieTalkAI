@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Speaker override ON glyph (v2.14, Palette's ruling): one
+     drawn speaker silhouette plus two sound waves. Never a
+     slash or an X — those read as muted. The ink comes from a
+     colour filter at runtime (loud ink on the amber pill). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path
+        android:pathData="M4,9.5 L8.5,9.5 L15,4.5 L15,19.5 L8.5,14.5 L4,14.5 Z"
+        android:fillColor="#FF000000"/>
+    <path
+        android:pathData="M17.5,9.2 Q20,12 17.5,14.8"
+        android:strokeColor="#FF000000" android:strokeWidth="1.7"
+        android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path
+        android:pathData="M20,6.8 Q23.5,12 20,17.2"
+        android:strokeColor="#FF000000" android:strokeWidth="1.7"
+        android:strokeLineCap="round" android:fillColor="#00000000"/>
+</vector>

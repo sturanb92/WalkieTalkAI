@@ -27,9 +27,8 @@ final class QuickActions {
     private static final Pattern CLOCK_TIME =
             Pattern.compile("(\\d{1,2})(?::([0-5]\\d))?\\s*(am|pm)?\\b");
 
-    /** A confirmed action, in the plate's grammar (Palette
-     *  Amendment G): the deed as the state word, name + state
-     *  as the line beneath. */
+    /** A confirmed action, in the plate's grammar: the deed
+     *  as the state word, name + state as the line beneath. */
     static final class Result {
         final String word;
         final String line;
@@ -123,6 +122,10 @@ final class QuickActions {
         // speechMode(); its tray cell catches up on next resume.
         ctx.getSharedPreferences("walkie", Context.MODE_PRIVATE)
                 .edit().putInt("speech_mode", mode).apply();
+        // v2.22: every mode change logs with its source — this
+        // path (a spoken / typed quick action) used to be silent.
+        LogStore.appendLine("Quick action: speech mode set to "
+                + MainActivity.modeName(mode) + ".");
         return new Result("MODE SET", name);
     }
 

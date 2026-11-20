@@ -72,7 +72,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
         private Typeface fontWord;
         private Typeface fontText;
 
-        // Amendment G state colours.
+        // The plate's state colours.
         private static final int RING_LISTEN = 0xFFE5484D;
         private static final int RING_THINK = 0xFF7E57C2;
         private static final int RING_SPEAK = 0xFFA78BFA;
@@ -88,7 +88,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
                     .getDisplayMetrics().density + 0.5f);
         }
 
-        // ---------- the plate (#2, design: Palette Amendment G) ----------
+        // ---------- the plate (#2) ----------
         //
         // A floating chip of the field, bottom-anchored — not a
         // sheet, not a dialog. Three elements only: the 60dp

@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.stuart.walkietalkie"
-    android:versionCode="120"
-    android:versionName="2.09">
+    android:versionCode="135"
+    android:versionName="2.24">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -25,6 +25,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <!-- Android 11+ package visibility: without this declaration the
          app cannot enumerate or bind other TTS engines (SherpaTTS,
          Samsung) — only the default-role engine (Google) was visible. -->
@@ -101,6 +102,20 @@
         <receiver android:name=".WidgetTalkReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="com.stuart.walkietalkie.WIDGET_TALK" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Widget speech-mode cycle (v2.12) -->
+        <receiver android:name=".ModeReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.stuart.walkietalkie.CYCLE_MODE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Widget speaker-override toggle (v2.20) -->
+        <receiver android:name=".SpeakerReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.stuart.walkietalkie.TOGGLE_SPEAKER" />
             </intent-filter>
         </receiver>
 

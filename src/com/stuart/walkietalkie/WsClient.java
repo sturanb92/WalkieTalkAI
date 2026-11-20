@@ -5,6 +5,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -53,8 +54,14 @@ final class WsClient {
         if (uri.getRawQuery() != null) path += "?" + uri.getRawQuery();
 
         SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-        socket = (SSLSocket) factory.createSocket(host, port);
-        socket.setSoTimeout(30000);
+        // v2.22 fail-fast: createSocket(host, port) connects with the
+        // OS default timeout — a blackholed route could stall a
+        // connect attempt for minutes. Connect explicitly at 6s and
+        // hold the handshake + upgrade read to 10s, so a dead route
+        // fails in seconds and the reconnect backoff stays in charge.
+        socket = (SSLSocket) factory.createSocket();
+        socket.connect(new InetSocketAddress(host, port), 6000);
+        socket.setSoTimeout(10000);
         socket.startHandshake();
         in = socket.getInputStream();
         out = socket.getOutputStream();
