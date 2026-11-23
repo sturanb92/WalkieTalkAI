@@ -40,6 +40,22 @@ public class SpeechState {
         if (name != null && !name.isEmpty()) speakerLabel = name;
     }
 
+    // Audit fix #7 (v1.0.3): the ONE agent-name resolution —
+    // the tester's own name for their Muse (Settings,
+    // "agent_name"), defaulting to "Muse". Services that have
+    // no MainActivity resolve through here so no user-facing
+    // string hardcodes a name.
+    public static String agentName(android.content.Context ctx) {
+        try {
+            String n = ctx.getSharedPreferences("walkie",
+                    android.content.Context.MODE_PRIVATE)
+                    .getString("agent_name", "");
+            return n == null || n.trim().isEmpty() ? "Muse" : n.trim();
+        } catch (Exception e) {
+            return "Muse";
+        }
+    }
+
     private static final long WATCHDOG_MS = 300000;
     private static final android.os.Handler HANDLER =
             new android.os.Handler(android.os.Looper.getMainLooper());

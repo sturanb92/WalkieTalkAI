@@ -145,7 +145,7 @@ public class SpeakService extends Service {
         }
         b.setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle(BuildFlag.APP_NAME)
-                .setContentText("Repeating Alli's last reply…")
+                .setContentText("Repeating " + SpeechState.agentName(this) + "'s last reply…")
                 .setOngoing(true);
         Notification n = b.build();
         if (Build.VERSION.SDK_INT >= 34) {

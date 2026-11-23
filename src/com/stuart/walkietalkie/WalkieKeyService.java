@@ -153,6 +153,14 @@ public class WalkieKeyService extends AccessibilityService {
     }
 
     private void toggleTalk() {
+        // Audit fix #1 (v1.0.3): same guard as the widget — a
+        // Talk START without the microphone permission crashes
+        // TalkService on Android 14+; a toggle-to-stop always
+        // goes through.
+        if (!TalkService.isRecording() && !TalkService.micGranted(this)) {
+            LogStore.appendLine("Volume-key Talk refused — microphone permission not granted.");
+            return;
+        }
         Intent svc = new Intent(this, TalkService.class);
         try {
             if (Build.VERSION.SDK_INT >= 26) {

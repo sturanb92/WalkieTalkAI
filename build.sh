@@ -44,8 +44,22 @@ z.close()
 EOF
 cd ..
 $BT/zipalign -P 16 -f 4 build/unsigned.apk build/aligned.apk
-$BT/apksigner sign --ks keystore.jks --ks-pass "pass:$KS_PASS" \
-    --key-pass "pass:$KS_PASS" --ks-key-alias walkie \
+# Audit fix #5 (v1.0.3): signing passwords come from the
+# environment, never from this file — and each line signs with
+# its OWN key. Public (PERSONAL=false) uses keystore-public.jks
+# (alias walkie-public, password in WALKIE_PUBLIC_KS_PASS);
+# personal uses keystore.jks (alias walkie, WALKIE_KS_PASS).
+if grep -q "boolean PERSONAL = false" src/com/stuart/walkietalkie/BuildFlag.java 2>/dev/null; then
+    KS=keystore-public.jks; KS_ALIAS=walkie-public
+    : "${WALKIE_PUBLIC_KS_PASS:?Set WALKIE_PUBLIC_KS_PASS to the public keystore password}"
+    KS_PASS="$WALKIE_PUBLIC_KS_PASS"
+else
+    KS=keystore.jks; KS_ALIAS=walkie
+    : "${WALKIE_KS_PASS:?Set WALKIE_KS_PASS to the personal keystore password}"
+    KS_PASS="$WALKIE_KS_PASS"
+fi
+$BT/apksigner sign --ks "$KS" --ks-pass "pass:$KS_PASS" \
+    --key-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" \
     --out build/walkietalkie.apk build/aligned.apk
 $BT/apksigner verify --verbose build/walkietalkie.apk | head -4
 # Versioned deliverable (Stuart, 2026-10-24): the APK name carries

@@ -140,6 +140,7 @@ public class MainActivity extends Activity {
     int wizardStep = 0;
     boolean wizardShown = false;
     String appTitleVer = "";
+    Row rowCheckPair;
     Row rowCheckConn;
     Row rowCheckMic;
     Row rowCheckKeys;
@@ -284,6 +285,10 @@ public class MainActivity extends Activity {
     TextView traySpeakerButton;
     Runnable presenceTicker;
     volatile boolean linkConnected = false;
+    // Audit fix #2 (v1.0.3): true while a launch-time reconnect
+    // attempt has not yet registered — its failure is reported
+    // as "Reconnect failed", not a plain "Not connected".
+    volatile boolean launchConnectPending = false;
     // v1.55 (spec alignment): the Presence ring + working state +
     // the console's own Shut Up row.
     android.widget.FrameLayout ringBox;
@@ -1056,7 +1061,20 @@ public class MainActivity extends Activity {
         cslLp.setMargins(dp(2), dp(2), 0, dp(6));
         checkStepLabel.setLayoutParams(cslLp);
         groupAdd(cardDeep, checkStepLabel);
-        rowCheckConn = makeRow("Connected to your Muse", null);
+        // Audit fix #6 (v1.0.3): pairing gets its own checklist
+        // row, routing straight to the wizard's Pair step — a
+        // first pairing after "Set up later" no longer hides
+        // under Provisioning > "Re-pair gadget".
+        rowCheckPair = makeRow("Pair with your Muse", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { openWizard(WIZ_PAIR); }
+        });
+        groupAdd(cardDeep, rowCheckPair.box);
+        // Audit fix #6 (v1.0.3): the Connected row is tappable —
+        // the same connect/reconnect action as the console's
+        // "Connect link" row.
+        rowCheckConn = makeRow("Connected to your Muse", new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) { toggleLink(); }
+        });
         groupAdd(cardDeep, rowCheckConn.box);
         rowCheckMic = makeRow("Microphone", new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) {
@@ -1902,6 +1920,16 @@ public class MainActivity extends Activity {
         }
         if (prefs.getBoolean("auto_connect", false)) {
             log("Auto-connect is ON — connecting the link…");
+            launchConnectPending = true;
+            connectLink();
+        } else if (!prefs.getString("pairing_record", "").isEmpty()) {
+            // Audit fix #2 (v1.0.3): a saved pairing record IS
+            // the setup — reconnect on launch instead of landing
+            // a finished install on "Not connected". (The
+            // auto-connect toggle still governs the retry chain
+            // after a drop.)
+            log("Pairing record found — reconnecting the link…");
+            launchConnectPending = true;
             connectLink();
         }
         maybeAssistRecord(getIntent());
@@ -2263,6 +2291,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onRegistered() {
                 if (gen != linkGeneration || destroyed) return;
+                launchConnectPending = false;
                 reconnectAttempts = 0;
                 startKeepAlive();
                 LinkHolder.client = linkClient;
@@ -2296,8 +2325,21 @@ public class MainActivity extends Activity {
                         setConnectState(false);
                         linkConnected = false;
                         agentActivity = "";
-                        if (statusView != null) statusView.setText("Not connected");
-                        WalkieWidget.setStatus(MainActivity.this, "Not connected");
+                        if (launchConnectPending) {
+                            // Audit fix #2 (v1.0.3): a launch
+                            // reconnect that never registered says
+                            // so in place — the resting "Not
+                            // connected" would read as if setup
+                            // had never happened.
+                            launchConnectPending = false;
+                            log("Launch reconnect failed (" + reason + ").");
+                            setStatus("Reconnect failed — open Console to connect");
+                            WalkieWidget.setStatus(MainActivity.this,
+                                    "Reconnect failed — open the app to connect");
+                        } else {
+                            if (statusView != null) statusView.setText("Not connected");
+                            WalkieWidget.setStatus(MainActivity.this, "Not connected");
+                        }
                         WalkieWidget.setRouteLine(MainActivity.this, "");
                         maybeScheduleReconnect(reason);
                     }
@@ -3507,13 +3549,31 @@ public class MainActivity extends Activity {
                         ? "System default" : chosen) + " ›");
     }
 
+    // Audit fix #8 (v1.0.3): the last engine-picker failure,
+    // shown on the wizard's engine step itself (the poll
+    // re-renders from this field, so it stays put).
+    String wizEngineError = "";
+
+    void enginePickerFailed(String logLine, String inPlace) {
+        log(logLine);
+        if (wizardShown) {
+            wizEngineError = inPlace;
+            refreshWizard();
+        } else {
+            android.widget.Toast.makeText(MainActivity.this,
+                    inPlace, android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
     void showEnginePicker() {
         log("Loading installed speech engines…");
+        wizEngineError = "";
         engineProbe = new android.speech.tts.TextToSpeech(MainActivity.this,
                 new android.speech.tts.TextToSpeech.OnInitListener() {
                     @Override public void onInit(int status) {
                         if (status != android.speech.tts.TextToSpeech.SUCCESS) {
-                            log("Could not load the engine list.");
+                            enginePickerFailed("Could not load the engine list.",
+                                    "Could not load the engine list — try again, or skip this step for now.");
                             try { engineProbe.shutdown(); } catch (Exception e) { /* ignore */ }
                             engineProbe = null;
                             return;
@@ -3523,7 +3583,8 @@ public class MainActivity extends Activity {
                         try { engineProbe.shutdown(); } catch (Exception e) { /* ignore */ }
                         engineProbe = null;
                         if (engines.isEmpty()) {
-                            log("No speech engines reported.");
+                            enginePickerFailed("No speech engines reported.",
+                                    "No speech engines found on this phone — skip this step for now.");
                             return;
                         }
                         final String[] labels = new String[engines.size() + 1];
@@ -3547,6 +3608,10 @@ public class MainActivity extends Activity {
                                                         .apply();
                                                 refreshEngineButton();
                                                 refreshVoiceButton();
+                                                // wizard-setup-pass: the
+                                                // wizard's engine step shows
+                                                // the pick in place.
+                                                refreshWizard();
                                                 // v1.99: per-chat rows are
                                                 // engine-conditional —
                                                 // re-render them with the
@@ -4708,7 +4773,7 @@ public class MainActivity extends Activity {
             // dropping the engines' tail and any sentence that
             // starts inside the window.
             SpeechState.noteRecordStartReset();
-            log("Recording start — Alli's speech stopped so you can talk over her.");
+            log("Recording start — " + agentName() + "'s speech stopped so you can talk over it.");
             log("SpeechState reset at record start — speaking gate cleared (guard armed).");
         }
         try {
@@ -4875,7 +4940,7 @@ public class MainActivity extends Activity {
             setStatus("Not connected");
             return;
         }
-        setStatus("Sent — waiting for Alli…");
+        setStatus("Sent — waiting for " + agentName() + "…");
         SpeechState.clearSilence();
         final String modality = prefs.getString("voice_modality", "text");
         log("Posting this note with output_modality=" + modality
@@ -5669,7 +5734,7 @@ public class MainActivity extends Activity {
         ev.setPadding(dp(8), dp(6), dp(8), dp(6));
         android.text.SpannableStringBuilder sb =
                 new android.text.SpannableStringBuilder();
-        sb.append(you ? "You:  " : "Alli:  ");
+        sb.append(you ? "You:  " : agentName() + ":  ");
         sb.append(text);
         if (fresh) sb.append("  ● NEW");
         int end = sb.length();
@@ -5700,7 +5765,7 @@ public class MainActivity extends Activity {
                     threadFootHint.setText("Time not recorded"
                             + " for messages from before v1.80.");
                 } else {
-                    threadFootHint.setText((you ? "You" : "Alli")
+                    threadFootHint.setText((you ? "You" : agentName())
                             + " · " + new java.text.SimpleDateFormat(
                                     "EEE h:mm a", java.util.Locale.US)
                                     .format(new java.util.Date(ts)));
@@ -5848,8 +5913,10 @@ public class MainActivity extends Activity {
      *  Default "Muse" — the app speaks of THEIR Muse, never of
      *  the builder's. Set via the Provisioning "Muse's name" row. */
     String agentName() {
-        String n = prefs != null ? prefs.getString("agent_name", "") : "";
-        return n == null || n.trim().isEmpty() ? "Muse" : n.trim();
+        // Audit fix #7 (v1.0.3): delegates to the one resolver
+        // (SpeechState.agentName) so services and the activity
+        // can never drift apart.
+        return SpeechState.agentName(this);
     }
 
     void refreshAgentNameRow() {
@@ -6132,9 +6199,14 @@ public class MainActivity extends Activity {
                 0, LayoutParams.WRAP_CONTENT, 1f));
         wizNextBtn = wizNavButton("Next", true, new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) {
-                if (wizardStep >= 10) {
+                if (wizardStep >= WIZ_DONE) {
                     closeWizard();
                 } else {
+                    // wizard-setup-pass: Finish is the completion
+                    // point — it sets the setup latch BEFORE the
+                    // done screen shows, so the guide cannot
+                    // reopen on the next launch.
+                    if (wizardStep + 1 == WIZ_DONE) completeWizardSetup();
                     showWizardStep(wizardStep + 1);
                 }
             }
@@ -6242,6 +6314,45 @@ public class MainActivity extends Activity {
         applyNavBarPadding(wizCol, 24);
     }
 
+    // wizard-setup-pass: step numbers. Token, pairing and the
+    // link are three steps now (was one), so the rest moved up
+    // by two; the done screen is WIZ_DONE, Finish sits before it.
+    static final int WIZ_TOKEN = 1;
+    static final int WIZ_PAIR = 2;
+    static final int WIZ_CONNECT = 3;
+    static final int WIZ_DONE = 12;
+
+    /** wizard-setup-pass (the wizard-reopens defect): the
+     *  setup_established latch used to be written once, at the
+     *  first launch of a version, from token presence — and never
+     *  by the wizard. A fresh install latched false, so a
+     *  completed wizard reopened on every launch (the opener's
+     *  checklist gate reads the link as down at onCreate).
+     *  Completing the wizard now sets it. "Set up later" keeps
+     *  its own flag (setup_checklist_dismissed), untouched. */
+    void completeWizardSetup() {
+        prefs.edit().putBoolean("setup_established", true)
+                .remove("wizard_resume_step").apply();
+        log("Setup finished — the setup guide won't open again;"
+                + " the full checklist lives under Settings,"
+                + " SETUP & SYSTEM.");
+    }
+
+    // wizard-setup-pass (confirm at point of action): the step
+    // whose action was last tapped, so the step's state line can
+    // report the outcome in place — including a tap that changed
+    // nothing — instead of only in the log. Cleared on a step change.
+    int wizActedStep = -1;
+    boolean wizPairNeededPerm = false;
+    boolean wizPairWindowSeen = false;
+    long wizPairTapMs = 0;
+    boolean wizConnectAsked = false;
+    String wizEngineAtTap = "";
+    EditText wizTokenField;
+    final Runnable wizPoll = new Runnable() {
+        @Override public void run() { refreshWizard(); }
+    };
+
     void openWizard(int step) {
         if (wizardRoot == null) return;
         wizardShown = true;
@@ -6258,6 +6369,7 @@ public class MainActivity extends Activity {
         // v1.0.2 (field finding #3): leaving the wizard ends any
         // in-progress recording, discarded (see showWizardStep).
         if (recording) stopRecordingDiscard("wizard closed mid-recording");
+        ui.removeCallbacks(wizPoll);
         wizardShown = false;
         prefs.edit().remove("wizard_resume_step").apply();
         if (wizardRoot != null) {
@@ -6272,18 +6384,48 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Leave the wizard for the Console's sign-in rows. */
-    void openDoorFromWizard() {
-        closeWizard();
-        if (!settingsShown) toggleSettings();
-        LinearLayout deepBody = groupBodyOf.get(cardDeepView);
-        if (deepBody != null) {
-            deepBody.setVisibility(android.view.View.VISIBLE);
-        }
+    void wizAction(String label, final android.view.View.OnClickListener click) {
+        // wizard-setup-pass: every wizard action records that it
+        // was tapped, so its step reports the outcome in place.
+        wizContent.addView(wizOption(label, false,
+                new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View v) {
+                wizActedStep = wizardStep;
+                click.onClick(v);
+            }
+        }));
     }
 
-    void wizAction(String label, android.view.View.OnClickListener click) {
-        wizContent.addView(wizOption(label, false, click));
+    /** A secondary line of plain text inside a step's content. */
+    TextView wizNote(String text, int topDp) {
+        TextView t = new TextView(this);
+        t.setTextSize(13.5f);
+        t.setTextColor(0xFF9AA3B5);
+        if (fontText != null) t.setTypeface(fontText);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(topDp), 0, 0);
+        t.setLayoutParams(lp);
+        t.setText(text);
+        wizContent.addView(t);
+        return t;
+    }
+
+    boolean btPairPermsOk() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return true;
+        return checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+                == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    boolean btOn() {
+        try {
+            android.bluetooth.BluetoothManager bm = (android.bluetooth.BluetoothManager)
+                    getSystemService(Context.BLUETOOTH_SERVICE);
+            android.bluetooth.BluetoothAdapter a = bm != null ? bm.getAdapter() : null;
+            return a != null && a.isEnabled();
+        } catch (Exception e) { return false; }
     }
 
     void showWizardStep(int step) {
@@ -6295,16 +6437,29 @@ public class MainActivity extends Activity {
         if (step != wizardStep && recording) {
             stopRecordingDiscard("wizard step changed mid-recording");
         }
+        if (step != wizardStep) {
+            wizActedStep = -1;
+            // Audit fix #10 (v1.0.3): the resume point follows
+            // EVERY step change, not only the theme step — an
+            // app kill mid-guide reopens where the tester left
+            // off. A clean close still clears it (closeWizard),
+            // and completion clears it (completeWizardSetup).
+            prefs.edit().putInt("wizard_resume_step", step).apply();
+        }
+        ui.removeCallbacks(wizPoll);
+        boolean poll = false;
         wizardStep = step;
+        final boolean acted = wizActedStep == step;
         wizContent.removeAllViews();
-        wizBackBtn.setVisibility(step == 0 || step == 10
+        wizBackBtn.setVisibility(step == 0 || step == WIZ_DONE
                 ? android.view.View.GONE : android.view.View.VISIBLE);
-        wizLaterBtn.setVisibility(step == 10
+        wizLaterBtn.setVisibility(step == WIZ_DONE
                 ? android.view.View.GONE : android.view.View.VISIBLE);
-        wizNextBtn.setText(step == 10 ? "Start using the walkie"
-                : step == 9 ? "Finish" : "Next");
+        wizNextBtn.setText(step == WIZ_DONE ? "Start using the walkie"
+                : step == WIZ_DONE - 1 ? "Finish" : "Next");
         String tok = prefs.getString("sdk_token", "");
         boolean hasToken = tok != null && !tok.trim().isEmpty();
+        boolean paired = !prefs.getString("pairing_record", "").isEmpty();
         switch (step) {
             case 0: {
                 wizTitle.setText("Make it yours");
@@ -6357,38 +6512,192 @@ public class MainActivity extends Activity {
                 }
                 break;
             }
-            case 1: {
-                wizTitle.setText("Connect to your Muse");
+            case WIZ_TOKEN: {
+                // wizard-setup-pass: the token is entered and
+                // saved HERE, in the wizard — it used to close
+                // the wizard and drop the tester into Settings,
+                // with no way back to the guide. The wizard's
+                // field feeds the Settings field and presses its
+                // Save row, so the two can never drift apart.
+                wizTitle.setText("Your Muse token");
                 wizBody.setText("The walkie talks to your own"
                         + " Muse, on your own account — nothing"
                         + " is shared with anyone else's."
                         + (BuildFlag.PERSONAL ? ""
                             : " Your token comes from"
                             + " gadgets.muse.ai and stays on this"
-                            + " phone."));
-                wizState.setText(linkConnected ? "Connected"
-                        : "Not connected");
-                if (!hasToken) {
-                    wizAction("Enter your token & sign in",
-                            new android.view.View.OnClickListener() {
-                        @Override public void onClick(android.view.View v) {
-                            openDoorFromWizard();
+                            + " phone.")
+                        + " Paste it below and tap Save token.");
+                if (wizTokenField == null) {
+                    wizTokenField = new EditText(this);
+                    wizTokenField.setSingleLine(true);
+                    wizTokenField.setText(tok == null ? "" : tok);
+                    wizTokenField.setHint("mgst_…");
+                    wizTokenField.setTextColor(Th.text);
+                    wizTokenField.setHintTextColor(0xFF9AA3B5);
+                    wizTokenField.setTextSize(15);
+                    if (fontText != null) wizTokenField.setTypeface(fontText);
+                    wizTokenField.setBackground(stripBg(0x14FFFFFF, 0x26FFFFFF, 12));
+                    wizTokenField.setPadding(dp(14), dp(12), dp(14), dp(12));
+                    wizTokenField.addTextChangedListener(new android.text.TextWatcher() {
+                        @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+                        @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+                        @Override public void afterTextChanged(android.text.Editable s) {
+                            if (wizardStep != WIZ_TOKEN) return;
+                            String saved = prefs.getString("sdk_token", "");
+                            if (!s.toString().trim().equals(saved == null ? "" : saved.trim())) {
+                                wizState.setText("Not saved yet — tap Save token.");
+                            }
                         }
                     });
+                }
+                if (wizTokenField.getParent() != null) {
+                    ((android.view.ViewGroup) wizTokenField.getParent())
+                            .removeView(wizTokenField);
+                }
+                wizContent.addView(wizTokenField);
+                String typed = wizTokenField.getText().toString().trim();
+                String savedTok = tok == null ? "" : tok.trim();
+                if (acted) {
+                    wizState.setText(hasToken
+                            ? "Token saved (" + savedTok.length()
+                                    + " characters). Next: pairing."
+                            : "Token cleared — nothing is saved.");
+                } else if (!typed.equals(savedTok)) {
+                    wizState.setText("Not saved yet — tap Save token.");
                 } else {
-                    wizAction(linkConnected ? "Disconnect" : "Connect",
+                    wizState.setText(hasToken ? "Token saved" : "No token yet");
+                }
+                wizAction("Save token", new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        if (tokenField != null) {
+                            tokenField.setText(wizTokenField.getText().toString());
+                        }
+                        if (rowSaveToken != null) rowSaveToken.box.performClick();
+                        showWizardStep(WIZ_TOKEN);
+                    }
+                });
+                break;
+            }
+            case WIZ_PAIR: {
+                // wizard-setup-pass (pairing honesty): the second-
+                // device requirement is said plainly, up front,
+                // before the tester reaches the pairing wall.
+                wizTitle.setText("Pair with your Muse");
+                wizBody.setText("Pairing needs a SECOND device."
+                        + " Have another phone or an Android tablet"
+                        + " ready, with the Muse app installed and"
+                        + " signed in as you — your own Muse"
+                        + " account. This phone can't pair with"
+                        + " itself.");
+                wizNote("How it works: tap Start pairing. For 3"
+                        + " minutes this phone shows up as a gadget"
+                        + " named " + bleName + ". On the second"
+                        + " device, open the Muse app, add a"
+                        + " device, pick " + bleName + " and"
+                        + " accept. Pairing pop-ups on this phone"
+                        + " during the window are expected.", 4);
+                wizNote("No second device right now? Tap Set up"
+                        + " later — you can pair any time under"
+                        + " Settings, SETUP & SYSTEM, Provisioning"
+                        + " (Re-pair gadget).", 10);
+                if (advertising) wizPairWindowSeen = true;
+                if (paired && !advertising) {
+                    wizState.setText("Paired ✓");
+                } else if (!hasToken) {
+                    wizState.setText("Save your token first — go"
+                            + " Back one step.");
+                } else if (advertising) {
+                    wizState.setText("Pairing window open — on your"
+                            + " second device, add " + bleName
+                            + " in the Muse app now.");
+                    poll = true;
+                } else if (acted && wizPairNeededPerm && btPairPermsOk()) {
+                    wizState.setText("Nearby devices allowed — tap"
+                            + " Start pairing again.");
+                } else if (acted && !btPairPermsOk()) {
+                    wizState.setText("Allow Nearby devices when"
+                            + " Android asks, then tap Start pairing"
+                            + " again.");
+                } else if (acted && !btOn()) {
+                    wizState.setText("Bluetooth is off — turn it on,"
+                            + " then tap Start pairing again.");
+                } else if (acted && wizPairWindowSeen) {
+                    wizState.setText("The 3-minute window closed"
+                            + " with nothing paired — tap Start"
+                            + " pairing to open it again.");
+                } else if (acted && System.currentTimeMillis()
+                        - wizPairTapMs < 3000) {
+                    // Advertising starts asynchronously; give the
+                    // callback a moment before calling it a miss.
+                    wizState.setText("Starting…");
+                    poll = true;
+                } else if (acted) {
+                    wizState.setText("Pairing didn't start — tap"
+                            + " Start pairing again. The app's log"
+                            + " (Settings) has the reason.");
+                } else {
+                    wizState.setText("Not paired yet");
+                }
+                if (hasToken && !advertising && !paired) {
+                    wizAction("Start pairing (3-minute window)",
                             new android.view.View.OnClickListener() {
                         @Override public void onClick(android.view.View v) {
+                            wizPairNeededPerm = !btPairPermsOk();
+                            wizPairWindowSeen = false;
+                            wizPairTapMs = System.currentTimeMillis();
+                            if (rowRepair != null) rowRepair.box.performClick();
+                            showWizardStep(WIZ_PAIR);
+                        }
+                    });
+                }
+                if (paired && !advertising) {
+                    // A pairing record is not proof the server
+                    // still honours it — the Connect step tests it.
+                    wizNote("Next, the link test shows whether the"
+                            + " pairing works.", 10);
+                }
+                break;
+            }
+            case WIZ_CONNECT: {
+                wizTitle.setText("Connect to your Muse");
+                wizBody.setText("This tests the link end to end:"
+                        + " the walkie signs in with the pairing"
+                        + " and reaches your Muse.");
+                boolean connecting = linkClient != null && !linkConnected;
+                if (!paired) {
+                    wizState.setText("Not paired yet — go Back one"
+                            + " step and pair first.");
+                } else if (linkConnected) {
+                    wizState.setText(acted ? "Connected ✓ — the link"
+                            + " works." : "Connected");
+                } else if (connecting) {
+                    wizState.setText("Connecting…");
+                    poll = true;
+                } else if (acted && !wizConnectAsked) {
+                    wizState.setText("Disconnected");
+                } else if (acted) {
+                    wizState.setText("Couldn't connect. Check this"
+                            + " phone's internet and tap Connect"
+                            + " again; if it keeps failing, pair"
+                            + " again (Back).");
+                } else {
+                    wizState.setText("Not connected");
+                }
+                if (paired) {
+                    wizAction(linkConnected || connecting ? "Disconnect"
+                            : "Connect",
+                            new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            wizConnectAsked = linkClient == null;
                             toggleLink();
-                            ui.postDelayed(new Runnable() {
-                                @Override public void run() { refreshWizard(); }
-                            }, 700);
+                            showWizardStep(WIZ_CONNECT);
                         }
                     });
                 }
                 break;
             }
-            case 2: {
+            case 4: {
                 boolean ok = checkSelfPermission(
                         android.Manifest.permission.RECORD_AUDIO)
                         == PackageManager.PERMISSION_GRANTED;
@@ -6396,7 +6705,12 @@ public class MainActivity extends Activity {
                 wizBody.setText("The walkie records your voice"
                         + " notes with the microphone — only while"
                         + " you hold to talk.");
-                wizState.setText(ok ? "Allowed" : "Not allowed yet");
+                wizState.setText(ok ? (acted ? "Allowed ✓" : "Allowed")
+                        : acted ? "Still not allowed. If Android"
+                                + " didn't ask, allow the microphone"
+                                + " in this app's App info,"
+                                + " Permissions."
+                        : "Not allowed yet");
                 if (!ok) {
                     wizAction("Allow the microphone",
                             new android.view.View.OnClickListener() {
@@ -6407,17 +6721,21 @@ public class MainActivity extends Activity {
                 }
                 break;
             }
-            case 3: {
+            case 5: {
                 boolean ok = keyServiceEnabled();
                 wizTitle.setText("Volume keys");
                 wizBody.setText("With the key service on, Volume"
                         + " Down is talk and Volume Up repeats the"
                         + " last reply — from any app, screen off"
-                        + " included. Turn on \u201c"
+                        + " included. Turn on “"
                         + BuildFlag.APP_NAME
-                        + " keys\u201d on the next"
+                        + " keys” on the next"
                         + " screen.");
-                wizState.setText(ok ? "Keys are on" : "Keys are off");
+                wizState.setText(ok ? (acted ? "Keys are on ✓" : "Keys are on")
+                        : acted ? "Keys are still off — turn on “"
+                                + BuildFlag.APP_NAME + " keys”"
+                                + " under Installed apps."
+                        : "Keys are off");
                 if (!ok) {
                     wizAction("Open Accessibility settings",
                             new android.view.View.OnClickListener() {
@@ -6428,7 +6746,7 @@ public class MainActivity extends Activity {
                 }
                 break;
             }
-            case 4: {
+            case 6: {
                 // v2.17 (Stuart): battery and notifications are
                 // ONE permissions step, not two screens.
                 boolean battOk = false;
@@ -6450,7 +6768,12 @@ public class MainActivity extends Activity {
                         + " never-sleeping list and a Recents pin"
                         + " help too. Notifications carry the"
                         + " small keys-live status.");
-                wizState.setText("");
+                wizState.setText(acted ? (battOk && notifOk
+                        ? "Both allowed ✓"
+                        : "Still open: " + (!battOk ? "battery" : "")
+                                + (!battOk && !notifOk ? " and " : "")
+                                + (!notifOk ? "notifications" : "") + ".")
+                        : "");
                 TextView bLab = new TextView(this);
                 bLab.setTextSize(14);
                 bLab.setTextColor(Th.accent);
@@ -6485,7 +6808,7 @@ public class MainActivity extends Activity {
                 }
                 break;
             }
-            case 5: {
+            case 7: {
                 boolean ok = false;
                 try {
                     int[] ids = android.appwidget.AppWidgetManager
@@ -6498,49 +6821,65 @@ public class MainActivity extends Activity {
                 wizBody.setText("The widget puts Talk, Repeat and"
                         + " the speech mode on your home screen,"
                         + " and shows the walkie's state.");
-                wizState.setText(ok ? "Widget added" : "Not added yet");
+                wizState.setText(ok ? (acted ? "Widget added ✓" : "Widget added")
+                        : acted ? "Not added yet — confirm the"
+                                + " launcher's prompt. No prompt?"
+                                + " Long-press the home screen,"
+                                + " choose Widgets, and add "
+                                + BuildFlag.APP_NAME + "."
+                        : "Not added yet");
                 if (!ok) {
                     wizAction("Add the widget",
                             new android.view.View.OnClickListener() {
                         @Override public void onClick(android.view.View v) {
                             rowCheckWidget.box.performClick();
+                            showWizardStep(7);
                         }
                     });
                 }
                 break;
             }
-            case 6: {
+            case 8: {
                 String eng = effectiveEngine();
                 wizTitle.setText("Speech engine");
                 wizBody.setText("Any engine works. The setup this"
                         + " app is tuned with is Marmalade with the"
                         + " Kokoro voice pack — the Heart voice is"
                         + " the recommended start.");
-                wizState.setText("Current: " + (eng == null
-                        || eng.isEmpty() ? "system default" : eng));
+                String engName = eng == null || eng.isEmpty()
+                        ? "system default" : eng;
+                wizState.setText(!wizEngineError.isEmpty()
+                        ? wizEngineError
+                        : (acted && !engName.equals(wizEngineAtTap)
+                                ? "Saved: " : "Current: ") + engName);
+                final String engNow = engName;
                 wizAction("Choose the speech engine",
                         new android.view.View.OnClickListener() {
                     @Override public void onClick(android.view.View v) {
+                        wizEngineAtTap = engNow;
                         showEnginePicker();
                     }
                 });
                 break;
             }
-            case 7: {
+            case 9: {
                 final boolean on = prefs.getBoolean("speaker_override", false);
+                final boolean seen = prefs.getBoolean("route_q_speaker_seen", false);
                 wizTitle.setText("Hear replies on the speaker?");
                 wizBody.setText("Replies normally speak only into"
                         + " headphones or a car — never out loud in"
                         + " a room. If you're mostly somewhere"
                         + " private, the speaker can speak too.");
-                wizState.setText("");
+                wizState.setText(seen ? "Saved: " + (on
+                        ? "replies read on the speaker"
+                        : "headphones or car only") : "");
                 wizContent.addView(wizOption("Yes — read on the speaker",
                         on, new android.view.View.OnClickListener() {
                     @Override public void onClick(android.view.View v) {
                         prefs.edit().putBoolean("speaker_override", true)
                                 .putBoolean("route_q_speaker_seen", true).apply();
                         refreshSpeakerOverrideButton();
-                        showWizardStep(7);
+                        showWizardStep(9);
                     }
                 }));
                 wizContent.addView(wizOption("No — headphones or car only",
@@ -6549,26 +6888,29 @@ public class MainActivity extends Activity {
                         prefs.edit().putBoolean("speaker_override", false)
                                 .putBoolean("route_q_speaker_seen", true).apply();
                         refreshSpeakerOverrideButton();
-                        showWizardStep(7);
+                        showWizardStep(9);
                     }
                 }));
                 break;
             }
-            case 8: {
+            case 10: {
                 final boolean on = prefs.getBoolean("route_headphones_speak", true);
+                final boolean seen = prefs.getBoolean("route_q_headphones_seen", false);
                 wizTitle.setText("Hear replies in headphones?");
                 wizBody.setText("When headphones connect, replies"
                         + " can read themselves aloud into them."
                         + " If you wear headphones for music and"
                         + " don't want replies over it, say no —"
                         + " the car still counts either way.");
-                wizState.setText("");
+                wizState.setText(seen ? "Saved: " + (on
+                        ? "replies read into headphones"
+                        : "headphones kept for music") : "");
                 wizContent.addView(wizOption("Yes — read into headphones",
                         on, new android.view.View.OnClickListener() {
                     @Override public void onClick(android.view.View v) {
                         prefs.edit().putBoolean("route_headphones_speak", true)
                                 .putBoolean("route_q_headphones_seen", true).apply();
-                        showWizardStep(8);
+                        showWizardStep(10);
                     }
                 }));
                 wizContent.addView(wizOption("No — keep headphones for music",
@@ -6576,12 +6918,12 @@ public class MainActivity extends Activity {
                     @Override public void onClick(android.view.View v) {
                         prefs.edit().putBoolean("route_headphones_speak", false)
                                 .putBoolean("route_q_headphones_seen", true).apply();
-                        showWizardStep(8);
+                        showWizardStep(10);
                     }
                 }));
                 break;
             }
-            case 9: {
+            case 11: {
                 boolean ok = keyServiceEnabled();
                 wizTitle.setText("Test the volume keys");
                 wizBody.setText("Press Volume Up — you should"
@@ -6589,6 +6931,9 @@ public class MainActivity extends Activity {
                         + " Down is talk: hold it, speak, let go"
                         + " to send.");
                 wizState.setText(ok ? "Keys are on — try them"
+                        : acted ? "Keys are still off — turn on “"
+                                + BuildFlag.APP_NAME + " keys”"
+                                + " under Installed apps."
                         : "Keys are off");
                 if (!ok) {
                     wizAction("Open Accessibility settings",
@@ -6601,21 +6946,41 @@ public class MainActivity extends Activity {
                 break;
             }
             default: {
-                wizTitle.setText("You're set up");
+                // wizard-setup-pass: the done screen says only what
+                // is true — "set up" when the link works, otherwise
+                // "finished" plus what is still open — and confirms
+                // the latch in place (set by Finish).
+                wizTitle.setText(linkConnected ? "You're set up"
+                        : "Setup finished");
                 wizBody.setText("Hold anywhere on the main screen"
                         + " — or hold Volume Down anywhere — and"
                         + " talk. The full checklist lives under"
                         + " Settings, in SETUP & SYSTEM, if"
                         + " anything ever needs redoing.");
-                wizState.setText("");
+                String open = !hasToken ? "your token and pairing"
+                        : !paired ? "pairing (needs your second device)"
+                        : !linkConnected ? "the link isn't connected yet"
+                        : "";
+                wizState.setText("Saved — this guide won't open on"
+                        + " its own again."
+                        + (open.isEmpty() ? ""
+                            : " Still open: " + open + " — under"
+                            + " Settings, SETUP & SYSTEM."));
                 break;
             }
         }
+        if (poll && wizardShown) ui.postDelayed(wizPoll, 1000);
     }
 
     void refreshChecklist() {
+        if (rowCheckPair != null) {
+            boolean paired = !prefs.getString("pairing_record", "").isEmpty();
+            rowCheckPair.state.setText(paired ? "Paired" : "Tap to pair ›");
+            rowCheckPair.state.setTextColor(paired ? Th.accent : 0xFF9AA3B5);
+            rowCheckPair.label.setTextColor(paired ? Th.text : 0xFF9AA3B5);
+        }
         if (rowCheckConn != null) {
-            rowCheckConn.state.setText(linkConnected ? "Connected" : "Not connected");
+            rowCheckConn.state.setText(linkConnected ? "Connected" : "Tap to connect ›");
             rowCheckConn.state.setTextColor(linkConnected ? Th.accent : 0xFF9AA3B5);
             rowCheckConn.label.setTextColor(linkConnected ? Th.text : 0xFF9AA3B5);
         }
@@ -6757,7 +7122,7 @@ public class MainActivity extends Activity {
             });
             new android.app.AlertDialog.Builder(this)
                     .setTitle(BuildFlag.PERSONAL
-                            ? "Media volume — Alli's voice plays on this stream"
+                            ? "Media volume — " + agentName() + "'s voice plays on this stream"
                             : "Media volume — the voice plays on this stream")
                     .setView(bar)
                     .setPositiveButton("Done", null)
@@ -6789,13 +7154,13 @@ public class MainActivity extends Activity {
     void repeatLastReply() {
         final String mp3 = lastReplyMp3Path;
         if (mp3 != null && new java.io.File(mp3).exists()) {
-            log("🔁 Repeating Alli's last reply (audio)…");
+            log("🔁 Repeating " + agentName() + "'s last reply (audio)…");
             playMp3(mp3);
             return;
         }
         final String text = lastReplyText;
         if (text != null && !text.trim().isEmpty()) {
-            log("🔁 Repeating Alli's last reply…");
+            log("🔁 Repeating " + agentName() + "'s last reply…");
             speakLocal(text);
             return;
         }
@@ -7294,7 +7659,7 @@ public class MainActivity extends Activity {
                         }
                     });
                     player.prepare();
-                    SpeechState.setSpeakerLabel("Alli");
+                    SpeechState.setSpeakerLabel(agentName());
                     SpeechState.start();
                     player.start();
                     log("🔊 Playing audio…");

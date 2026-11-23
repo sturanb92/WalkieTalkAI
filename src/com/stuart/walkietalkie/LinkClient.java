@@ -604,7 +604,7 @@ final class LinkClient {
                 result.put("method", "link.result");
                 result.put("id", id);
                 result.put("ok", false);
-                result.put("error", "unsupported_command: AlliWalkieTalkie offers no device commands");
+                result.put("error", "unsupported_command: " + (BuildFlag.PERSONAL ? "AlliWalkieTalkie" : "WalkieTalkAI") + " offers no device commands");
                 sendControlQuiet(result);
                 return;
             }

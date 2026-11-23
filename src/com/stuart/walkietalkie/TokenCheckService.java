@@ -64,7 +64,7 @@ public class TokenCheckService extends Service {
                         "Walkie link is down — open the app to connect.");
             } else {
                 WalkieWidget.setStatus(this,
-                        "Token question sent — Alli will answer aloud…");
+                        "Token question sent — " + SpeechState.agentName(this) + " will answer aloud…");
             }
         } catch (Exception e) {
             WalkieWidget.setStatus(this, "Token check failed — open the app.");

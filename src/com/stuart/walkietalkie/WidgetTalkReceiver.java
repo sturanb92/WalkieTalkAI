@@ -12,6 +12,18 @@ public class WidgetTalkReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || !ACTION_TALK.equals(intent.getAction())) return;
+        // Audit fix #1 (v1.0.3): a Talk START without the
+        // microphone permission crashes TalkService on Android
+        // 14+ — refuse here instead. A toggle-to-stop always
+        // goes through.
+        if (!TalkService.isRecording() && !TalkService.micGranted(context)) {
+            LogStore.appendLine("Widget Talk refused — microphone permission not granted.");
+            android.widget.Toast.makeText(context,
+                    "Microphone permission needed — open " + BuildFlag.APP_NAME
+                            + " and allow the microphone",
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         Intent svc = new Intent(context, TalkService.class);
         try {
             if (Build.VERSION.SDK_INT >= 26) {

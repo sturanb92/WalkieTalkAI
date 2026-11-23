@@ -38,7 +38,21 @@ public class TalkService extends Service {
     public static final String ACTION_TALK_START = "com.stuart.walkietalkie.TALK_START";
     public static final String ACTION_TALK_STOP = "com.stuart.walkietalkie.TALK_STOP";
 
+    /** Audit fix #1 (v1.0.3): true when RECORD_AUDIO is granted.
+     *  Every Talk START path checks this before starting the
+     *  service — on Android 14+ the microphone-typed foreground
+     *  start throws without it (fresh install, mic skipped or
+     *  denied, then Talk from the widget or the volume keys). */
+    static boolean micGranted(Context ctx) {
+        return ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
     public static void startTalk(Context ctx) {
+        if (!micGranted(ctx)) {
+            LogStore.appendLine("Talk START refused — microphone permission not granted.");
+            return;
+        }
         Intent i = new Intent(ctx, TalkService.class);
         i.setAction(ACTION_TALK_START);
         startSvc(ctx, i);
@@ -92,7 +106,7 @@ public class TalkService extends Service {
         // (startRecording's AudioRecord setup) or never (the stop
         // path returned without it). The notification is replaced by
         // the recording state below where applicable.
-        startAsForeground();
+        if (!startAsForeground()) { stopSelf(); return START_NOT_STICKY; }
         String act = intent != null ? intent.getAction() : null;
         boolean wantStart = ACTION_TALK_START.equals(act);
         boolean wantStop = ACTION_TALK_STOP.equals(act);
@@ -136,7 +150,7 @@ public class TalkService extends Service {
         return START_NOT_STICKY;
     }
 
-    private void startAsForeground() {
+    private boolean startAsForeground() {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null && nm.getNotificationChannel(CHANNEL) == null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Widget recording", NotificationManager.IMPORTANCE_LOW);
@@ -154,11 +168,24 @@ public class TalkService extends Service {
                 .setContentText("Recording… tap the widget's Stop to send")
                 .setOngoing(true);
         Notification n = b.build();
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-        } else {
-            startForeground(NOTIF_ID, n);
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            } else {
+                startForeground(NOTIF_ID, n);
+            }
+        } catch (Exception e) {
+            // Audit fix #1 (v1.0.3), the MonitorService pattern:
+            // a typed foreground start without its runtime
+            // permission (RECORD_AUDIO on a fresh install) must
+            // never take the process down — stand down instead.
+            // The callers check first; this is the last line of
+            // defence, and onStartCommand stops the service when
+            // this returns false.
+            LogStore.appendLine("TalkService foreground start failed, standing down: " + e.getMessage());
+            return false;
         }
+        return true;
     }
 
     private boolean startRecording() {
@@ -169,7 +196,7 @@ public class TalkService extends Service {
             // speech resumes over the recording.
             if (SpeechState.speaking) {
                 SpeechState.requestSilence();
-                LogStore.appendLine("Widget record start silenced Alli's speech.");
+                LogStore.appendLine("Widget record start silenced " + SpeechState.agentName(getApplicationContext()) + "'s speech.");
                 // v1.94: same orphaned-counter heal as the in-app
                 // recorder — silencing stopped the engines, so clear
                 // the speaking gate immediately rather than dropping
@@ -261,7 +288,7 @@ public class TalkService extends Service {
         SharedPreferences prefs = getSharedPreferences("walkie", MODE_PRIVATE);
         final String modality = prefs.getString("voice_modality", "text");
         final LinkClient client = LinkHolder.client;
-        Toast.makeText(getApplicationContext(), "Sending to Alli…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(getApplicationContext(), "Sending to " + SpeechState.agentName(getApplicationContext()) + "…", Toast.LENGTH_SHORT).show();
         if (client == null) {
             stopSelf();
             return;

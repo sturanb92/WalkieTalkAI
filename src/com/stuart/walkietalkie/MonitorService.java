@@ -150,7 +150,12 @@ public class MonitorService extends Service {
         acquireProfileProxies();
         handler.post(poll);
         // v2.03: the Pebble bridge rides this service's liveness.
-        PebbleBridge.start(getApplicationContext());
+        // Audit fix #4 (v1.0.3): PERSONAL builds only — a
+        // tester's phone must never run the localhost listener,
+        // and its token must never land in a shareable log.
+        if (BuildFlag.PERSONAL) {
+            PebbleBridge.start(getApplicationContext());
+        }
     }
 
     @Override

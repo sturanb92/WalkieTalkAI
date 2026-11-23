@@ -23,7 +23,7 @@ public class SignalHelper {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null && nm.getNotificationChannel(SIGNAL_CHANNEL) == null) {
                 NotificationChannel ch = new NotificationChannel(SIGNAL_CHANNEL, BuildFlag.PERSONAL ? "Alli voice signal" : "Walkie TalkAI voice signal", NotificationManager.IMPORTANCE_HIGH);
-                ch.setDescription("Regular (non-ongoing) notification posted while headphones are connected, so Alli can see it.");
+                ch.setDescription("Regular (non-ongoing) notification posted while headphones are connected, so your Muse can see it.");
                 ch.enableVibration(false);
                 ch.setSound(null, null);
                 nm.createNotificationChannel(ch);
