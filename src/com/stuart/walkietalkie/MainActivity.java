@@ -598,6 +598,7 @@ public class MainActivity extends Activity {
         speakerOverrideButton.setOnClickListener(new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { cycleSpeechMode(); }
         });
+        pressFeedback(speakerOverrideButton);
         root.addView(speakerOverrideButton);
 
         // v1.72: the old Shut-Up row is now the plainly-named
@@ -958,6 +959,7 @@ public class MainActivity extends Activity {
         trayRepeatButton.setOnClickListener(new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { repeatLastReply(); }
         });
+        pressFeedback(trayRepeatButton);
         trayBox.addView(trayRepeatButton);
 
 
@@ -977,16 +979,19 @@ public class MainActivity extends Activity {
         settingsButton.setOnClickListener(new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { toggleSettings(); }
         });
+        pressFeedback(settingsButton);
 
         volumeButton = new Button(this);
         volumeButton.setTextSize(20);
         volumeButton.setOnClickListener(new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { showVolumeDialog(); }
         });
+        pressFeedback(volumeButton);
         refreshVolumeButton();
 
         keyStateButton = new Button(this);
         keyStateButton.setTextSize(12);
+        pressFeedback(keyStateButton);
         keyStateButton.setOnClickListener(new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) {
                 try {
@@ -1307,6 +1312,7 @@ public class MainActivity extends Activity {
                 toggleSpeakerOverride();
             }
         });
+        pressFeedback(traySpeakerButton);
         trayBox.addView(traySpeakerButton);
         refreshTraySpeaker();
 
@@ -1363,6 +1369,7 @@ public class MainActivity extends Activity {
         threadsButton.setOnClickListener(new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { toggleThreads(); }
         });
+        pressFeedback(threadsButton);
         LinearLayout.LayoutParams chipLpT = new LinearLayout.LayoutParams(
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         chipLpT.setMargins(dp(6), 0, 0, 0);
@@ -2640,6 +2647,7 @@ public class MainActivity extends Activity {
         r.state.setTag("keep");
         r.box.addView(r.state);
         if (click != null) r.box.setOnClickListener(click);
+        if (click != null) pressFeedback(r.box);
         return r;
     }
 
@@ -2719,6 +2727,7 @@ public class MainActivity extends Activity {
         h.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LayoutParams.WRAP_CONTENT, 1f));
         head.addView(h);
+        pressFeedback(head);
         final TextView st = new TextView(this);
         st.setText("Closed");
         st.setTextSize(12);
@@ -2839,6 +2848,35 @@ public class MainActivity extends Activity {
         if (stroke != fill) g.setStroke(dp(1), stroke);
         g.setCornerRadius(dp(radiusDp));
         return g;
+    }
+
+    // Addendum 10 (v1.0.3, Stuart's point-of-action principle):
+    // every tappable surface shows its press. The code-built
+    // buttons wear flat custom backgrounds with no pressed
+    // state, so taps read as silent. One shared touch listener
+    // dims the surface while the finger is down and restores
+    // the alpha it found (some surfaces sit dimmed on purpose)
+    // on release — it never consumes the event, so clicks,
+    // long-presses and the hold-to-talk surfaces (which have
+    // their own touch machinery and are NOT given this) are
+    // unaffected.
+    void pressFeedback(final android.view.View v) {
+        if (v == null) return;
+        v.setOnTouchListener(new android.view.View.OnTouchListener() {
+            private float downAlpha = 1f;
+            @Override public boolean onTouch(android.view.View view,
+                    android.view.MotionEvent e) {
+                if (!view.isEnabled()) return false;
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    downAlpha = view.getAlpha();
+                    view.setAlpha(downAlpha * 0.72f);
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_UP
+                        || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                    view.setAlpha(downAlpha);
+                }
+                return false;
+            }
+        });
     }
 
     /** Slim text chip styling for the header controls (point a). */
@@ -6195,6 +6233,7 @@ public class MainActivity extends Activity {
                 closeWizard();
             }
         });
+        pressFeedback(wizLaterBtn);
         nav.addView(wizLaterBtn, new LinearLayout.LayoutParams(
                 0, LayoutParams.WRAP_CONTENT, 1f));
         wizNextBtn = wizNavButton("Next", true, new android.view.View.OnClickListener() {
@@ -6236,6 +6275,7 @@ public class MainActivity extends Activity {
             t.setTextColor(Th.text);
         }
         t.setOnClickListener(click);
+        pressFeedback(t);
         return t;
     }
 
@@ -6255,6 +6295,7 @@ public class MainActivity extends Activity {
         lp.setMargins(0, dp(8), 0, 0);
         t.setLayoutParams(lp);
         t.setOnClickListener(click);
+        pressFeedback(t);
         return t;
     }
 
@@ -7165,6 +7206,10 @@ public class MainActivity extends Activity {
             return;
         }
         log("Nothing to repeat yet — no reply has been spoken.");
+        // Addendum 10 (v1.0.3): the outcome shows where the
+        // user is standing (the main screen's status line),
+        // not only in the console log.
+        setStatus("Nothing to repeat yet");
     }
 
     /** Speak a full reply with the phone's own TTS — the fallback when server TTS refuses. */

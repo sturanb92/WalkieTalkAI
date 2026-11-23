@@ -1,10 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Talk hero button (Amendment E): the Talk bar gradient. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient
-        android:startColor="#8B5CF6"
-        android:endColor="#6D28D9"
-        android:angle="0" />
-    <stroke android:width="1dp" android:color="#CBBDEE" />
-    <corners android:radius="16dp" />
-</shape>
+<!-- Talk hero button (Amendment E): the Talk bar gradient.
+     Addendum 10 (v1.0.3): a pressed state — widget taps confirm too. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="#A78BFA"
+                android:endColor="#7C3AED"
+                android:angle="0" />
+            <stroke android:width="1dp" android:color="#E4DCFA" />
+            <corners android:radius="16dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="#8B5CF6"
+                android:endColor="#6D28D9"
+                android:angle="0" />
+            <stroke android:width="1dp" android:color="#CBBDEE" />
+            <corners android:radius="16dp" />
+        </shape>
+    </item>
+</selector>
