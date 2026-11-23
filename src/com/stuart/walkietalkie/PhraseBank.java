@@ -67,7 +67,10 @@ final class PhraseBank {
         s.add(new Entry("need_you", "Need you.", SFX_NONE, false));
         s.add(new Entry("need_go", "Need your go.", SFX_NONE, false));
         s.add(new Entry("done", "Done!", SFX_NONE, false));
-        s.add(new Entry("level_up", "Level up!", SFX_FLOURISH, false));
+        // Public flavour: the flourish is a Habitica sound
+        // binding — absent there; the entry speaks as text only.
+        s.add(new Entry("level_up", "Level up!",
+                BuildFlag.PERSONAL ? SFX_FLOURISH : SFX_NONE, false));
         s.add(new Entry("new_lead", "New lead.", SFX_NONE, false));
         s.add(new Entry("on_it", "On it.", SFX_NONE, false));
         s.add(new Entry("all_set", "All set.", SFX_NONE, false));

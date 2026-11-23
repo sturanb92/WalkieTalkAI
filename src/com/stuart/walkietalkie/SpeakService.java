@@ -144,7 +144,7 @@ public class SpeakService extends Service {
             b = new Notification.Builder(this);
         }
         b.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle("Alli Walkie-Talkie")
+                .setContentTitle(BuildFlag.APP_NAME)
                 .setContentText("Repeating Alli's last reply…")
                 .setOngoing(true);
         Notification n = b.build();

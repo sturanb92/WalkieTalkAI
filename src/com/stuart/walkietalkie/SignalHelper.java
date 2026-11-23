@@ -15,13 +15,14 @@ import android.os.Build;
 public class SignalHelper {
     public static final String SIGNAL_CHANNEL = "alli_signal";
     public static final int SIGNAL_ID = 2001;
-    public static final String SIGNAL_TITLE = "Alli Voice Mode ON";
+    public static final String SIGNAL_TITLE = BuildFlag.PERSONAL
+            ? "Alli Voice Mode ON" : "Walkie TalkAI Voice Mode ON";
 
     public static void ensureSignalChannel(Context ctx) {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null && nm.getNotificationChannel(SIGNAL_CHANNEL) == null) {
-                NotificationChannel ch = new NotificationChannel(SIGNAL_CHANNEL, "Alli voice signal", NotificationManager.IMPORTANCE_HIGH);
+                NotificationChannel ch = new NotificationChannel(SIGNAL_CHANNEL, BuildFlag.PERSONAL ? "Alli voice signal" : "Walkie TalkAI voice signal", NotificationManager.IMPORTANCE_HIGH);
                 ch.setDescription("Regular (non-ongoing) notification posted while headphones are connected, so Alli can see it.");
                 ch.enableVibration(false);
                 ch.setSound(null, null);

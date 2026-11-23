@@ -135,6 +135,7 @@ public class MainActivity extends Activity {
     TextView wizState;
     TextView wizBackBtn;
     TextView wizNextBtn;
+    LinearLayout wizCol;
     TextView wizLaterBtn;
     int wizardStep = 0;
     boolean wizardShown = false;
@@ -222,7 +223,6 @@ public class MainActivity extends Activity {
     Row rowLog;
     Row rowSetupToggle;
     Row rowSaveToken;
-    Row rowProbe;
     Row rowRepair;
     Row rowReset;
     android.view.View cardVoicesView;
@@ -436,8 +436,10 @@ public class MainActivity extends Activity {
         // v1.56 (Amendment A): single-line letter-spaced title —
         // a wrapped title is the one forbidden outcome.
         appTitleVer = appVer;
-        title.setText(agentName().toUpperCase(java.util.Locale.US)
-                + " WALKIE-TALKIE" + appVer);
+        title.setText(BuildFlag.PERSONAL
+                ? agentName().toUpperCase(java.util.Locale.US)
+                        + " WALKIE-TALKIE" + appVer
+                : BuildFlag.APP_NAME + appVer);
         title.setTextSize(13);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         title.setLetterSpacing(0.12f);
@@ -499,14 +501,21 @@ public class MainActivity extends Activity {
                 String t = tokenField.getText().toString().trim();
                 prefs.edit().putString("sdk_token", t).apply();
                 log("Token saved (" + t.length() + " chars).");
+                // v1.0.2 (field finding #5): the result shows at
+                // the point of action, in the row itself — not
+                // only in the log.
+                rowSaveToken.state.setText(t.isEmpty() ? "Cleared" : "Saved");
             }
         });
         setupBox.addView(rowSaveToken.box);
-
-        rowProbe = makeRow("Probe: find my Muse", new android.view.View.OnClickListener() {
-            @Override public void onClick(android.view.View v) { probeApi(); }
+        tokenField.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                // An edited field is an unsaved token again.
+                if (rowSaveToken != null) rowSaveToken.state.setText("");
+            }
         });
-        setupBox.addView(rowProbe.box);
 
         // v1.31: re-pair mode — temporarily advertises as the gadget
         // so the Muse app can provision it again (the link's device
@@ -739,7 +748,9 @@ public class MainActivity extends Activity {
         });
         rowPebbleBridge.state.setText(PebbleBridge.token(this));
         rowPebbleBridge.state.setTextSize(10);
-        root.addView(rowPebbleBridge.box);
+        // Public flavour: Stuart's watch-hardware rows are
+        // hidden (delta spec §1) — the rows exist, unattached.
+        if (BuildFlag.PERSONAL) root.addView(rowPebbleBridge.box);
 
         // v2.08: the OTHER direction's token — the Remote Bridge
         // companion's token, pasted here once, gates the walkie's
@@ -774,7 +785,7 @@ public class MainActivity extends Activity {
         });
         rowRemoteBridge.state.setText(WatchStatusEmit.token(this).isEmpty()
                 ? "not set — tap to paste" : "set — tap to replace");
-        root.addView(rowRemoteBridge.box);
+        if (BuildFlag.PERSONAL) root.addView(rowRemoteBridge.box);
 
         // v1.76: thread-send probe (chat-section Phase 0). Lands
         // in DIAGNOSTICS via the reparent pass's else branch.
@@ -975,7 +986,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(android.view.View v) {
                 try {
                     startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    log("Opening Accessibility settings — \"Alli Walkie-Talkie keys\""
+                    log("Opening Accessibility settings — \"" + BuildFlag.APP_NAME + " keys\""
                             + " under Installed apps decides whether the volume"
                             + " rocker runs the walkie or the volume.");
                 } catch (Exception e) {
@@ -1063,8 +1074,9 @@ public class MainActivity extends Activity {
                 try {
                     startActivity(new Intent(
                             android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    log("Opening Accessibility settings — turn ON \"Alli"
-                            + " Walkie-Talkie keys\" under Installed apps:"
+                    log("Opening Accessibility settings — turn ON \""
+                            + BuildFlag.APP_NAME
+                            + " keys\" under Installed apps:"
                             + " Volume Down talks, Volume Up repeats.");
                 } catch (Exception e) {
                     log("Could not open Accessibility settings: " + e.getMessage());
@@ -1127,7 +1139,7 @@ public class MainActivity extends Activity {
                     } else {
                         log("This launcher cannot take a pin request:"
                                 + " long-press the home screen, choose"
-                                + " Widgets, and add Alli Walkie-Talkie.");
+                                + " Widgets, and add " + BuildFlag.APP_NAME + ".");
                     }
                 } catch (Exception e) {
                     log("Widget pin failed: " + e.getMessage());
@@ -1146,8 +1158,9 @@ public class MainActivity extends Activity {
                     try {
                         startActivity(new Intent(android.provider.Settings
                                 .ACTION_ACCESSIBILITY_SETTINGS));
-                        log("Volume keys are OFF — turn ON \"Alli"
-                                + " Walkie-Talkie keys\" under Installed"
+                        log("Volume keys are OFF — turn ON \""
+                                + BuildFlag.APP_NAME
+                                + " keys\" under Installed"
                                 + " apps first, then test.");
                     } catch (Exception e) {
                         log("Could not open Accessibility settings: "
@@ -1839,6 +1852,18 @@ public class MainActivity extends Activity {
         ((android.widget.FrameLayout) drawerRoot).addView(drawerPanel);
         windowRoot.addView(drawerRoot);
         setContentView(windowRoot);
+        // v1.0.2: nav-bar clearances re-apply on every layout
+        // pass until the decor's insets settle (lifecycle sampling
+        // raced the first traversal and read 0 — the setter is
+        // idempotent, so the hook is near-free, and it also
+        // catches nav-mode switches live).
+        getWindow().getDecorView().getViewTreeObserver()
+                .addOnGlobalLayoutListener(
+                        new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                            @Override public void onGlobalLayout() {
+                                applyAllNavBarPaddings();
+                            }
+                        });
 
         // v1.54: 1 Hz presence refresh — the state field follows
         // recording / speaking / link / route without every producer
@@ -2122,7 +2147,7 @@ public class MainActivity extends Activity {
     void shareLogFile() {
         try {
             StringBuilder sb = new StringBuilder();
-            sb.append("Alli Walkie-Talkie log — shared ").append(LogStore.stamp()).append("\n");
+            sb.append(BuildFlag.APP_NAME + " log — shared ").append(LogStore.stamp()).append("\n");
             sb.append("App: ").append(LogStore.version(this)).append("\n\n");
             String crash = LogStore.readCrash();
             if (crash != null) {
@@ -2146,7 +2171,7 @@ public class MainActivity extends Activity {
                     android.content.Intent.ACTION_SEND);
             send.setType("text/plain");
             send.putExtra(android.content.Intent.EXTRA_STREAM, uri);
-            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Alli Walkie-Talkie log");
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, BuildFlag.APP_NAME + " log");
             send.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
             // Without the URI in ClipData, the read grant often does
             // not reach the receiving app (v1.26 shares arrived at
@@ -2418,13 +2443,9 @@ public class MainActivity extends Activity {
                 speakerOverrideButton.setTypeface(fontTextSemi);
             }
             speakerOverrideButton.setText("Mode: " + modeName(m));
-            // Mode ladder (v2.23): Echo's mode-colour spec
-            // (her register letter G) as answered by Palette's
-            // Amendments H + I in her ruling file
-            // (walkie-mockups/WALKIE-V214-THEME-GLYPH-CONSOLE-
-            // RULING-2026-11-17.md, Palette's lane records).
-            // Shut up darkest (dark strip, the tray's only
-            // hairline edge), Phrases lit (amber fill),
+            // Palette Amendments G+H (v2.23): the intensity
+            // ladder — Shut up darkest (dark strip, the tray's
+            // only hairline edge), Phrases lit (amber fill),
             // Firehose loudest (white fill). Both lit states
             // share the one dark ink 0xFF211709. Theme-
             // independent constants.
@@ -2491,7 +2512,7 @@ public class MainActivity extends Activity {
         if (glyph != null) {
             glyph = glyph.mutate();
             glyph.setBounds(0, 0, dp(20), dp(20));
-            glyph.setColorFilter(on ? Th.LOUD : Th.dim,
+            glyph.setColorFilter(on ? Th.LOUD : Th.text,
                     android.graphics.PorterDuff.Mode.SRC_IN);
         }
         traySpeakerButton.setCompoundDrawables(glyph, null, null, null);
@@ -2504,17 +2525,15 @@ public class MainActivity extends Activity {
                     Th.LOUD), text.length() - 2, text.length(),
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        // v2.24 (NON-CONFORMING, superseded — see the v2.24
-        // session record's correction header): this form restored
-        // Amendment F's letter on a relayed "instance ruling" that
-        // never existed; Palette issued no such ruling and never
-        // verified this build. Amendment J governs: the shipped
-        // v2.23 colour form is ratified and the Speaker furniture
-        // stroke (accent 40%) is restored in the follow-up build.
-        // This code is retained only as the artifact of record.
+        // v2.23 (Echo's spec call; the colour forms are
+        // Amendment F): the cell is edgeless on the dark
+        // strip in both forms — on reads as amber text, off
+        // as light text. (An earlier draft of this comment
+        // attributed the edge change to a Palette ruling;
+        // she issued none — corrected 2026-11-20.)
         traySpeakerButton.setBackground(
                 stripBg(0x4D000000, 0x4D000000, 12));
-        traySpeakerButton.setTextColor(on ? Th.text : Th.dim);
+        traySpeakerButton.setTextColor(on ? Th.LOUD : Th.text);
         traySpeakerButton.setText(text);
         traySpeakerButton.setContentDescription(
                 "Speaker override, " + (on ? "on" : "off"));
@@ -3116,6 +3135,13 @@ public class MainActivity extends Activity {
             if ("sfx".equals(m.group(1))) {
                 String trig = PhraseBank.normalize(m.group(2));
                 PhraseBank.Entry e = PhraseBank.find(this, trig);
+                // Public flavour: the markers still strip (chat
+                // text stays clean) but no sound plays — the sfx
+                // bindings are a personal-build integration.
+                if (!BuildFlag.PERSONAL) {
+                    m.appendReplacement(out, "");
+                    continue;
+                }
                 if (e != null && !e.sfx.isEmpty()) {
                     if (speechMode() != MODE_SHUTUP) {
                         PhraseSounds.play(this, e.sfx);
@@ -3652,19 +3678,41 @@ public class MainActivity extends Activity {
             SignalHelper.cancelSignal(this);
             prefs.edit().putBoolean(MonitorService.KEY_MONITORING, false).apply();
             if (linkConnected) startKeepAlive();
-            log("Voice Mode signal OFF — no \"Alli Voice Mode ON\" notification"
+            log("Voice Mode signal OFF — no \"" + SignalHelper.SIGNAL_TITLE
+                    + "\" notification"
                     + " will be posted when headphones connect.");
         } else {
             prefs.edit().putBoolean(MonitorService.KEY_MONITORING, true).apply();
             startBtMonitor();
             stopKeepAlive();
-            log("Voice Mode signal ON — \"Alli Voice Mode ON\" is posted while"
+            log("Voice Mode signal ON — \"" + SignalHelper.SIGNAL_TITLE
+                    + "\" is posted while"
                     + " headphones are connected.");
         }
         refreshBtSignalButton();
     }
 
     void startBtMonitor() {
+        // Field fix (2026-11-21, the fresh-install crash): the
+        // monitor's connectedDevice foreground type needs
+        // BLUETOOTH_CONNECT held when startForeground runs —
+        // on Android 14+ the system kills the process when it
+        // isn't. A fresh install has never been granted it (the
+        // wizard asks later), yet the monitoring pref defaults
+        // ON, so the onCreate auto-start crashed every
+        // first-time install on Android 14+ at open, before the
+        // wizard. Established devices hold the grant, which is
+        // why it hid. Gate here, at the one door every start
+        // walks through; onResume retries, so the monitor
+        // starts as soon as the grant lands.
+        if (android.os.Build.VERSION.SDK_INT >= 31
+                && checkSelfPermission(
+                        android.Manifest.permission.BLUETOOTH_CONNECT)
+                        != PackageManager.PERMISSION_GRANTED) {
+            log("BT monitor deferred — Nearby devices permission"
+                    + " not granted yet.");
+            return;
+        }
         try {
             Intent svc = new Intent(this, MonitorService.class);
             if (android.os.Build.VERSION.SDK_INT >= 26) {
@@ -3804,8 +3852,12 @@ public class MainActivity extends Activity {
 
     ChatProfile mainProfile() {
         String v = prefs.getString("voice_name", "");
+        // The speaker NAME is presentation, not identity: the
+        // storage keys ("main", and the transcript key) are the
+        // same in both flavours. Public testers hear their own
+        // Muse's name (default "Muse"), never the builder's.
         return new ChatProfile("main", v == null ? "" : v, 1.0f, 1.0f,
-                "main", "Alli");
+                "main", BuildFlag.PERSONAL ? "Alli" : agentName());
     }
 
     ChatProfile profileFor(String sessionId) {
@@ -4612,6 +4664,12 @@ public class MainActivity extends Activity {
         if (action == android.view.KeyEvent.ACTION_UP) {
             volDownHeld = false;
             ui.removeCallbacks(volDownHoldRunnable);
+            // v1.0.2 (field finding #3): a key-up reaching this
+            // path stops BOTH recording paths — the activity's and
+            // TalkService's split flags were part of the defect
+            // surface; a release owed to one must not leave the
+            // other running.
+            if (TalkService.isRecording()) TalkService.stopTalk(this);
             if (recording && (talkRecordingHold || volDownPressStop)) {
                 stopRecordingAndSend();
             } else if (!recording) {
@@ -4724,6 +4782,34 @@ public class MainActivity extends Activity {
             setTalkStyle(0);
             setStatus(linkClient != null ? "Connected — ready" : "Not connected");
         }
+    }
+
+    // v1.0.2 (field finding #3): the discard stop. A recording
+    // latched by a lost key-up (the wizard's key-test step, a step
+    // transition eating the release) must end WITHOUT sending —
+    // on 2026-11-21 the 55 s cap's send path posted 55 s of room
+    // audio at the void. Same teardown as stopRecordingAndSend,
+    // minus the send.
+    void stopRecordingDiscard(String why) {
+        recordTargetSession = null;
+        recording = false;
+        AudioDuck.release(this);
+        talkRecordingHold = false;
+        talkHoldStarted = false;
+        talkPressStop = false;
+        talkMainLabel.setText("HOLD TO TALK");
+        setTalkStyle(0);
+        setStatus(linkClient != null ? "Connected — ready" : "Not connected");
+        try {
+            if (recorder != null) {
+                recorder.stop();
+                recorder.release();
+                recorder = null;
+            }
+        } catch (Exception ignored) {}
+        int kept;
+        synchronized (pcmBuffer) { kept = pcmBuffer.size(); pcmBuffer.reset(); }
+        log("Recording discarded — " + why + " (kept " + kept + " B, not sent).");
     }
 
     void stopRecordingAndSend() {
@@ -5771,9 +5857,10 @@ public class MainActivity extends Activity {
             rowAgentName.state.setText(agentName() + " \u203a");
         }
         if (appTitleView != null) {
-            ((TextView) appTitleView).setText(
-                    agentName().toUpperCase(java.util.Locale.US)
-                            + " WALKIE-TALKIE" + appTitleVer);
+            ((TextView) appTitleView).setText(BuildFlag.PERSONAL
+                    ? agentName().toUpperCase(java.util.Locale.US)
+                            + " WALKIE-TALKIE" + appTitleVer
+                    : BuildFlag.APP_NAME + appTitleVer);
         }
         if (chatField != null) {
             chatField.setHint("Message to " + agentName() + "\u2026");
@@ -5972,13 +6059,28 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(28), dp(44), dp(28), dp(24));
+        wizCol = col;
         wizardRoot.addView(col, new android.widget.FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        // v1.0.2 (field finding #2, second half): the wizard's
+        // middle SCROLLS. It didn't, and a tall step (step 0's
+        // disclosure + six theme rows) overflowed the screen and
+        // squeezed the footer row into the leftover strip —
+        // measured on the rig: the Next pill rendered 67 px of
+        // its ~150 px height, its bottom exactly at the padding
+        // boundary. The footer now always gets its full height;
+        // the scroll area takes the weight the spacer used to.
+        android.widget.ScrollView wizScroll = new android.widget.ScrollView(this);
+        LinearLayout wizScrollCol = new LinearLayout(this);
+        wizScrollCol.setOrientation(LinearLayout.VERTICAL);
+        wizScroll.addView(wizScrollCol);
+        col.addView(wizScroll, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, 0, 1f));
         wizTitle = new TextView(this);
         wizTitle.setTextSize(26);
         wizTitle.setTextColor(Th.text);
         if (fontTextSemi != null) wizTitle.setTypeface(fontTextSemi);
-        col.addView(wizTitle);
+        wizScrollCol.addView(wizTitle);
         wizBody = new TextView(this);
         wizBody.setTextSize(15);
         wizBody.setTextColor(Th.text);
@@ -5986,7 +6088,7 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         bLp.setMargins(0, dp(12), 0, 0);
         wizBody.setLayoutParams(bLp);
-        col.addView(wizBody);
+        wizScrollCol.addView(wizBody);
         wizState = new TextView(this);
         wizState.setTextSize(14);
         wizState.setTextColor(Th.accent);
@@ -5994,17 +6096,14 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         sLp.setMargins(0, dp(10), 0, 0);
         wizState.setLayoutParams(sLp);
-        col.addView(wizState);
+        wizScrollCol.addView(wizState);
         wizContent = new LinearLayout(this);
         wizContent.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         cLp.setMargins(0, dp(22), 0, 0);
         wizContent.setLayoutParams(cLp);
-        col.addView(wizContent);
-        android.view.View spacer = new android.view.View(this);
-        col.addView(spacer, new LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, 0, 1f));
+        wizScrollCol.addView(wizContent);
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -6087,14 +6186,78 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    // v1.0.2 (Palette's app-wide insets ruling, field finding
+    // #2): no control and no resting content renders under the
+    // system bar. Each surface keeps its designed bottom padding
+    // as the base and adds the navigation-bar inset on top — the
+    // inset itself carries the difference between the button and
+    // gesture configurations, and absorbs display scaling.
+    // Applied by direct read at show time (onResume / wizard
+    // open): the first listener-based pass never moved the
+    // wizard footer on the rig (v1.0.2's first build) — insets
+    // dispatch does not reach these views in this window, so the
+    // value is read from the decor view when the surface shows.
+    int lastNavInset = -1;
+
+    int navBarInsetNow() {
+        android.view.WindowInsets wi =
+                getWindow().getDecorView().getRootWindowInsets();
+        int nav = 0;
+        if (wi != null) {
+            nav = android.os.Build.VERSION.SDK_INT >= 30
+                    ? wi.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+                    : wi.getSystemWindowInsetBottom();
+        }
+        if (nav <= 0) {
+            // Measured on the S20 rig (2026-11-21): this window's
+            // flags (LAYOUT_INSET_DECOR family) make the root
+            // insets report 0 for the nav bar even with a button
+            // bar present. The system dimen carries the current
+            // configuration's bar height — fall back to it.
+            int id = getResources().getIdentifier(
+                    "navigation_bar_height", "dimen", "android");
+            if (id > 0) nav = getResources().getDimensionPixelSize(id);
+        }
+        return nav;
+    }
+
+    void applyNavBarPadding(android.view.View v, int baseDp) {
+        if (v == null) return;
+        int nav = navBarInsetNow();
+        int target = dp(baseDp) + nav;
+        if (v.getPaddingBottom() != target) {
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
+                    v.getPaddingRight(), target);
+        }
+        if (nav != lastNavInset) {
+            lastNavInset = nav;
+            log("Insets: navigation bar bottom = " + nav
+                    + " px — clearances applied.");
+        }
+    }
+
+    void applyAllNavBarPaddings() {
+        applyNavBarPadding(mainRoot, 15);
+        applyNavBarPadding(settingsBox, 8);
+        applyNavBarPadding(wizCol, 24);
+    }
+
     void openWizard(int step) {
         if (wizardRoot == null) return;
         wizardShown = true;
         wizardRoot.setVisibility(android.view.View.VISIBLE);
+        // v1.0.2: clearances land once the wizard is attached and
+        // the decor's insets are readable.
+        wizardRoot.post(new Runnable() {
+            @Override public void run() { applyAllNavBarPaddings(); }
+        });
         showWizardStep(step);
     }
 
     void closeWizard() {
+        // v1.0.2 (field finding #3): leaving the wizard ends any
+        // in-progress recording, discarded (see showWizardStep).
+        if (recording) stopRecordingDiscard("wizard closed mid-recording");
         wizardShown = false;
         prefs.edit().remove("wizard_resume_step").apply();
         if (wizardRoot != null) {
@@ -6124,6 +6287,14 @@ public class MainActivity extends Activity {
     }
 
     void showWizardStep(int step) {
+        // v1.0.2 (field finding #3): a step CHANGE ends any
+        // in-progress recording, discarded — a key-up lost across
+        // the transition latched one for the full 55 s cap on
+        // 2026-11-21. Same-step refreshes (refreshWizard) do not
+        // trip this.
+        if (step != wizardStep && recording) {
+            stopRecordingDiscard("wizard step changed mid-recording");
+        }
         wizardStep = step;
         wizContent.removeAllViews();
         wizBackBtn.setVisibility(step == 0 || step == 10
@@ -6141,6 +6312,37 @@ public class MainActivity extends Activity {
                         + " offer, not a test — you can change it"
                         + " any time in Settings.");
                 wizState.setText("");
+                if (!BuildFlag.PERSONAL) {
+                    // The pre-pairing disclosure (Lex's
+                    // condition; short form drafted by Echo,
+                    // delta spec Addendum 2) rides the wizard's
+                    // opening step — the one surface every fresh
+                    // installer passes before pairing.
+                    TextView disc = new TextView(this);
+                    disc.setTextSize(13);
+                    disc.setTextColor(0xFF9AA3B5);
+                    if (fontText != null) disc.setTypeface(fontText);
+                    LinearLayout.LayoutParams dLp =
+                            new LinearLayout.LayoutParams(
+                                    LayoutParams.MATCH_PARENT,
+                                    LayoutParams.WRAP_CONTENT);
+                    dLp.setMargins(0, dp(18), 0, 0);
+                    disc.setLayoutParams(dLp);
+                    disc.setText("Before you pair: this app is an"
+                            + " independent project — it isn't made"
+                            + " or endorsed by Meta. It connects to"
+                            + " your own Muse with your own"
+                            + " sign-in; no access token is built"
+                            + " into the app, and nothing you say"
+                            + " goes anywhere except to your Muse."
+                            + " It works through Muse's gadget"
+                            + " pairing, which Meta controls and"
+                            + " could change or withdraw — if that"
+                            + " happened, the app would stop"
+                            + " working. The setup guide walks"
+                            + " through each step before you pair.");
+                    wizContent.addView(disc);
+                }
                 for (int i = 0; i < Th.NAMES.length; i++) {
                     final int w = i;
                     wizContent.addView(wizOption(Th.NAMES[i], i == Th.idx,
@@ -6159,7 +6361,11 @@ public class MainActivity extends Activity {
                 wizTitle.setText("Connect to your Muse");
                 wizBody.setText("The walkie talks to your own"
                         + " Muse, on your own account — nothing"
-                        + " is shared with anyone else's.");
+                        + " is shared with anyone else's."
+                        + (BuildFlag.PERSONAL ? ""
+                            : " Your token comes from"
+                            + " gadgets.muse.ai and stays on this"
+                            + " phone."));
                 wizState.setText(linkConnected ? "Connected"
                         : "Not connected");
                 if (!hasToken) {
@@ -6207,8 +6413,9 @@ public class MainActivity extends Activity {
                 wizBody.setText("With the key service on, Volume"
                         + " Down is talk and Volume Up repeats the"
                         + " last reply — from any app, screen off"
-                        + " included. Turn on \u201cAlli"
-                        + " Walkie-Talkie keys\u201d on the next"
+                        + " included. Turn on \u201c"
+                        + BuildFlag.APP_NAME
+                        + " keys\u201d on the next"
                         + " screen.");
                 wizState.setText(ok ? "Keys are on" : "Keys are off");
                 if (!ok) {
@@ -6549,7 +6756,9 @@ public class MainActivity extends Activity {
                 @Override public void onStopTrackingTouch(android.widget.SeekBar sb) { }
             });
             new android.app.AlertDialog.Builder(this)
-                    .setTitle("Media volume — Alli's voice plays on this stream")
+                    .setTitle(BuildFlag.PERSONAL
+                            ? "Media volume — Alli's voice plays on this stream"
+                            : "Media volume — the voice plays on this stream")
                     .setView(bar)
                     .setPositiveButton("Done", null)
                     .show();
@@ -6648,6 +6857,16 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // v1.0.2: nav-bar clearances (see applyNavBarPadding).
+        applyAllNavBarPaddings();
+        // Field fix (2026-11-21): retry the monitor start —
+        // startBtMonitor gates on the Nearby devices grant, so
+        // this is a no-op until the grant lands (wizard,
+        // Settings, or a pairing flow), then starts it.
+        if (prefs != null
+                && prefs.getBoolean(MonitorService.KEY_MONITORING, true)) {
+            startBtMonitor();
+        }
         registerAnnounceReceiver();
         drainAnnouncements();
         refreshVolumeButton();
@@ -7110,35 +7329,15 @@ public class MainActivity extends Activity {
 
     // ---------- API probe ----------
 
-    void probeApi() {
-        final String token = tokenField.getText().toString().trim();
-        if (token.isEmpty()) {
-            log("No token entered yet — get one at gadgets.muse.ai (Account > SDK tokens), paste it above, Save, then Probe.");
-            return;
-        }
-        log("Probing " + API_BASE + "/fetch_vms …");
-        net.execute(new Runnable() {
-            @Override public void run() {
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(API_BASE + "/fetch_vms").openConnection();
-                c.setRequestMethod("GET");
-                c.setConnectTimeout(15000);
-                c.setReadTimeout(15000);
-                c.setRequestProperty("Authorization", "Bearer " + token);
-                c.setRequestProperty("X-API-Version", "1.0.0");
-                c.setRequestProperty("User-Agent", "walkie-spike/0.1 (Android)");
-                int status = c.getResponseCode();
-                InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
-                String body = readAll(in);
-                log("HTTP " + status);
-                log(summarize(body));
-                prefs.edit().putString("last_report", "HTTP " + status + "\n" + summarize(body)).apply();
-            } catch (Exception e) {
-                log("Probe failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
-            }
-            }
-        });
-    }
+    // v1.0.2: probeApi() is REMOVED. It sent the raw SDK token as
+    // a Bearer to fetch_vms — a shape the API does not accept (the
+    // link authenticates with the pairing record's access token;
+    // the SDK token serves the refresh exchange). It therefore
+    // answered 401 for every token on every phone, good or bad,
+    // and cost a supervised install its evening on 2026-11-21
+    // before the gauge itself was indicted on the owner's phone
+    // (his Probe: 401 beside his link's HTTP 200 fetches). A
+    // diagnostic that always says fail is worse than none.
 
     static String readAll(InputStream in) throws Exception {
         if (in == null) return "";

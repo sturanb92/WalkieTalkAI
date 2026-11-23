@@ -150,7 +150,7 @@ public class TalkService extends Service {
             b = new Notification.Builder(this);
         }
         b.setSmallIcon(android.R.drawable.presence_audio_online)
-                .setContentTitle("Alli Walkie-Talkie")
+                .setContentTitle(BuildFlag.APP_NAME)
                 .setContentText("Recording… tap the widget's Stop to send")
                 .setOngoing(true);
         Notification n = b.build();

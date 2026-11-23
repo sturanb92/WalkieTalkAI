@@ -47,6 +47,13 @@ public class AnnounceProvider extends ContentProvider {
 
     @Override public Bundle call(String method, String arg, Bundle extras) {
         Bundle out = new Bundle();
+        // Public flavour: the Skill XP announce surface is a
+        // personal-build integration — the provider accepts
+        // nothing there.
+        if (!BuildFlag.PERSONAL) {
+            out.putString("status", "rejected: personal-build feature");
+            return out;
+        }
         if (!"announce".equals(method)) {
             out.putString("result", "unknown method");
             return out;

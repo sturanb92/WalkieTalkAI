@@ -86,7 +86,7 @@ public class TokenCheckService extends Service {
             b = new Notification.Builder(this);
         }
         b.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle("Alli Walkie-Talkie")
+                .setContentTitle(BuildFlag.APP_NAME)
                 .setContentText("Checking token usage…")
                 .setOngoing(true);
         Notification n = b.build();

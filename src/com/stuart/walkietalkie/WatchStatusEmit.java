@@ -56,6 +56,9 @@ public class WatchStatusEmit {
      * schedules (or cancels) a debounced send.
      */
     public static void onState(final Context ctx, final String word) {
+        // Personal builds only: the emit mirrors the walkie to
+        // Stuart's watch companion; the public flavour never emits.
+        if (!BuildFlag.PERSONAL) return;
         if (word == null || word.isEmpty()) return;
         if (word.equals(pending)) return; // same state still holding
         pending = word;

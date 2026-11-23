@@ -36,7 +36,7 @@ public class LinkKeepAliveService extends Service {
                     : new Notification.Builder(this);
             Notification n = b
                     .setSmallIcon(android.R.drawable.presence_audio_online)
-                    .setContentTitle("Alli Walkie-Talkie")
+                    .setContentTitle(BuildFlag.APP_NAME)
                     .setContentText("Link to your Muse is connected.")
                     .setOngoing(true)
                     .build();

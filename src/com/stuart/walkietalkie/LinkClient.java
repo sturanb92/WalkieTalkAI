@@ -301,7 +301,8 @@ final class LinkClient {
             registerId = UUID.randomUUID().toString();
             JSONObject params = new JSONObject();
             params.put("node_id", nodeId);
-            params.put("display_name", "AlliWalkieTalkie");
+            params.put("display_name", BuildFlag.PERSONAL
+                    ? "AlliWalkieTalkie" : "WalkieTalkAI");
             params.put("platform", "android");
             params.put("version", version);
             params.put("device_family", "homehub");
@@ -981,7 +982,7 @@ final class LinkClient {
             if ("agent.status".equals(name)) {
                 String activity = payload.optString("activity_text");
                 if (!activity.isEmpty()) {
-                    events.log("Alli: " + activity);
+                    events.log((BuildFlag.PERSONAL ? "Alli: " : "Muse: ") + activity);
                     events.onAgentStatus(activity);
                 }
                 return;

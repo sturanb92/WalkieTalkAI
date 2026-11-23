@@ -35,8 +35,9 @@ public class WalkieWidget extends AppWidgetProvider {
         // their name (default Muse) — never the builder's.
         String agent = prefs.getString("agent_name", "");
         if (agent == null || agent.trim().isEmpty()) agent = "Muse";
-        views.setTextViewText(R.id.widget_title,
-                agent.trim().toUpperCase(java.util.Locale.US) + " WALKIE-TALKIE");
+        views.setTextViewText(R.id.widget_title, BuildFlag.PERSONAL
+                ? agent.trim().toUpperCase(java.util.Locale.US) + " WALKIE-TALKIE"
+                : BuildFlag.APP_NAME);
         views.setTextViewText(R.id.widget_status, status);
         // v1.55 (spec §4): second line — route + shut-up state,
         // written by the app (it owns route/pref knowledge).
@@ -109,11 +110,9 @@ public class WalkieWidget extends AppWidgetProvider {
         // 2026-11-17). One word, same size as Repeat / Tokens.
         views.setTextViewText(R.id.btn_widget_mode,
                 MainActivity.modeName(mode));
-        // Widget Mode cell (v2.23): wears the tray's
-        // three-state treatment (Palette's Amendments H + I,
-        // ruling file on her lane's records) — theme-
-        // independent constants, so fixed drawables, no
-        // themed() variants.
+        // Amendments G+H (v2.23): the widget Mode cell wears
+        // the tray's three-state treatment — theme-independent
+        // constants, so fixed drawables, no themed() variants.
         views.setInt(R.id.btn_widget_mode, "setBackgroundResource",
                 mode == MainActivity.MODE_PHRASES
                         ? R.drawable.widget_mode_phrases

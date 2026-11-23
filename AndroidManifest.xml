@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.stuart.walkietalkie"
-    android:versionCode="135"
-    android:versionName="2.24">
+    android:versionCode="3"
+    android:versionName="1.0.2">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -36,7 +36,7 @@
     </queries>
     <application
         android:name=".WalkieApp"
-        android:label="Alli Walkie-Talkie"
+        android:label="Walkie TalkAI"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.Material.NoActionBar"
@@ -71,7 +71,7 @@
 
         <!-- Home-screen widget (v1.9) -->
         <receiver android:name=".WalkieWidget" android:exported="true"
-            android:label="Alli Walkie-Talkie">
+            android:label="Walkie TalkAI">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -124,7 +124,7 @@
 
         <!-- Global volume-key control (v1.11), user-enabled -->
         <service android:name=".WalkieKeyService" android:exported="true"
-            android:label="Alli Walkie-Talkie keys"
+            android:label="Walkie TalkAI keys"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -135,7 +135,7 @@
 
         <!-- Default digital assistant eligibility (v1.9) -->
         <service android:name=".AssistantService" android:exported="true"
-            android:label="Alli Walkie-Talkie"
+            android:label="Walkie TalkAI"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <intent-filter>
                 <action android:name="android.service.voice.VoiceInteractionService" />
