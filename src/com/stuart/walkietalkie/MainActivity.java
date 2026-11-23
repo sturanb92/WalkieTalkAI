@@ -6640,8 +6640,8 @@ public class MainActivity extends Activity {
                         + " during the window are expected.", 4);
                 wizNote("No second device right now? Tap Set up"
                         + " later — you can pair any time under"
-                        + " Settings, SETUP & SYSTEM, Provisioning"
-                        + " (Re-pair gadget).", 10);
+                        + " Settings, SETUP & SYSTEM — the Setup"
+                        + " checklist's Pair row.", 10);
                 if (advertising) wizPairWindowSeen = true;
                 if (paired && !advertising) {
                     wizState.setText("Paired ✓");
