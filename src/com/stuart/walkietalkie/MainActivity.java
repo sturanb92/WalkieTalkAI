@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -135,6 +136,7 @@ public class MainActivity extends Activity {
     TextView wizState;
     TextView wizBackBtn;
     TextView wizNextBtn;
+    LinearLayout wizCol;
     TextView wizLaterBtn;
     int wizardStep = 0;
     boolean wizardShown = false;
@@ -323,6 +325,24 @@ public class MainActivity extends Activity {
     // v1.50: unique utterance IDs so SpeechFocus can track which
     // queued utterances are still in flight (see SpeechFocus).
     private int utteranceSeq = 0;
+    // v2.25 (delta E, speaking-pipeline phases): queue stamps
+    // taken where each utterance id is minted; the listener's
+    // terminal callbacks turn them into a per-utterance
+    // "queue Xms · play Yms" line.
+    private final java.util.Map<String, Long> uttQueueMs =
+            new java.util.HashMap<>();
+    private final java.util.Map<String, Long> uttStartMs =
+            new java.util.HashMap<>();
+
+    private void logUtterancePhases(String utteranceId) {
+        Long q = uttQueueMs.remove(utteranceId);
+        Long s = uttStartMs.remove(utteranceId);
+        if (q == null || s == null) return;
+        long now = SystemClock.elapsedRealtime();
+        log("Utterance phases: " + utteranceId
+                + " queue " + (s - q) + "ms"
+                + " · play " + (now - s) + "ms");
+    }
     // v2.00: spoken self-introduction tracking (Echo's assessed
     // design, Stuart's go 2026-11-01). An intro ("Alli here",
     // "Echo here") fires at a reply read-out's set start when the
@@ -360,11 +380,20 @@ public class MainActivity extends Activity {
         // established setup — the first-run wizard is not for
         // it, however many checklist rows read open (Stuart:
         // the checklist shouldn't come up if already set up).
-        // Latched once, the first time this version runs.
-        if (!prefs.contains("setup_established")) {
+        // v2.26: DERIVED from its conditions on every launch,
+        // not latched once. Established = a token is saved AND
+        // a pairing record exists. The one-shot latch keyed on
+        // token presence at the version's first run: a fresh
+        // install that paired after that first launch stayed
+        // "not established" forever and the wizard reopened on
+        // every launch (Mom's phone, 2026-11-21 — Stuart:
+        // "need to flag when already completed to not launch").
+        {
             String tok0 = prefs.getString("sdk_token", "");
+            boolean hasToken = tok0 != null && !tok0.trim().isEmpty();
+            boolean hasPairing = !prefs.getString("pairing_record", "").isEmpty();
             prefs.edit().putBoolean("setup_established",
-                    tok0 != null && !tok0.trim().isEmpty()).apply();
+                    hasToken && hasPairing).apply();
         }
         SpeechState.setSpeakerLabel(agentName());
         loadFonts();
@@ -1230,11 +1259,13 @@ public class MainActivity extends Activity {
             } else if (child == talkBar) {
                 // Added after the header/status below, so it owns the middle.
             } else if (child == speakerOverrideButton) {
-                // The Shut-Up state cell: tray's third cell, flex
-                // 1.4 like the mockup, fixed 64dp (Amendment A).
+                // The Mode cell: tray's middle cell, flex 1.3
+                // (was 1.4 — v2.25 item G gives the Speaker
+                // cell the share its state word needs at 1080),
+                // fixed 64dp (Amendment A).
                 LinearLayout.LayoutParams modeLp =
                         new LinearLayout.LayoutParams(
-                                0, dp(64), 1.4f);
+                                0, dp(64), 1.3f);
                 modeLp.setMargins(0, 0, dp(7), 0);
                 child.setLayoutParams(modeLp);
                 trayBox.addView(child);
@@ -1266,11 +1297,14 @@ public class MainActivity extends Activity {
         traySpeakerButton = new TextView(this);
         traySpeakerButton.setGravity(android.view.Gravity.CENTER);
         traySpeakerButton.setSingleLine(true);
-        traySpeakerButton.setTextSize(13.5f);
+        // v2.25 (item G): slightly smaller text + a larger
+        // flex share (1.15 against Mode's 1.3) so the whole
+        // cell — glyph, label, state word — fits at 1080 wide.
+        traySpeakerButton.setTextSize(12.5f);
         if (fontTextSemi != null) traySpeakerButton.setTypeface(fontTextSemi);
         traySpeakerButton.setBackground(stripBg(0x17FFFFFF, Th.accent40, 12));
         traySpeakerButton.setLayoutParams(new LinearLayout.LayoutParams(
-                0, dp(64), 1f));
+                0, dp(64), 1.15f));
         traySpeakerButton.setOnClickListener(new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) {
                 toggleSpeakerOverride();
@@ -1839,6 +1873,18 @@ public class MainActivity extends Activity {
         ((android.widget.FrameLayout) drawerRoot).addView(drawerPanel);
         windowRoot.addView(drawerRoot);
         setContentView(windowRoot);
+        // v1.0.2: nav-bar clearances re-apply on every layout
+        // pass until the decor's insets settle (lifecycle sampling
+        // raced the first traversal and read 0 — the setter is
+        // idempotent, so the hook is near-free, and it also
+        // catches nav-mode switches live).
+        getWindow().getDecorView().getViewTreeObserver()
+                .addOnGlobalLayoutListener(
+                        new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                            @Override public void onGlobalLayout() {
+                                applyAllNavBarPaddings();
+                            }
+                        });
 
         // v1.54: 1 Hz presence refresh — the state field follows
         // recording / speaking / link / route without every producer
@@ -2418,13 +2464,9 @@ public class MainActivity extends Activity {
                 speakerOverrideButton.setTypeface(fontTextSemi);
             }
             speakerOverrideButton.setText("Mode: " + modeName(m));
-            // Mode ladder (v2.23): Echo's mode-colour spec
-            // (her register letter G) as answered by Palette's
-            // Amendments H + I in her ruling file
-            // (walkie-mockups/WALKIE-V214-THEME-GLYPH-CONSOLE-
-            // RULING-2026-11-17.md, Palette's lane records).
-            // Shut up darkest (dark strip, the tray's only
-            // hairline edge), Phrases lit (amber fill),
+            // Palette Amendments G+H (v2.23): the intensity
+            // ladder — Shut up darkest (dark strip, the tray's
+            // only hairline edge), Phrases lit (amber fill),
             // Firehose loudest (white fill). Both lit states
             // share the one dark ink 0xFF211709. Theme-
             // independent constants.
@@ -2447,7 +2489,8 @@ public class MainActivity extends Activity {
     }
 
     void cycleSpeechMode() {
-        int m = (speechMode() + 1) % 3;
+        int old = speechMode();
+        int m = (old + 1) % 3;
         prefs.edit().putInt("speech_mode", m).apply();
         if (m == MODE_SHUTUP) {
             // Nothing speaks: switching to Shut up stops current
@@ -2457,11 +2500,14 @@ public class MainActivity extends Activity {
         if (m == MODE_FIREHOSE) {
             SpeechState.clearSilence();
         }
-        log("In-app: speech mode: " + modeName(m) + (m == MODE_FIREHOSE
-                ? " — chat replies read aloud (route gate applies)."
+        // v2.25 (delta A): the line carries old -> new, so a mode
+        // flip in a field log shows both ends of the change.
+        log("In-app: speech mode: " + modeName(m) + " — was "
+                + modeName(old) + "; " + (m == MODE_FIREHOSE
+                ? "chat replies read aloud (route gate applies)."
                 : m == MODE_PHRASES
-                    ? " — chat silent; " + agentName() + "'s triggered phrases speak."
-                    : " — nothing speaks, except the summons knocks."));
+                    ? "chat silent; " + agentName() + "'s triggered phrases speak."
+                    : "nothing speaks, except the summons knocks."));
         refreshModeUi();
         WalkieWidget.setRouteLine(this, widgetRouteLine());
     }
@@ -2490,12 +2536,15 @@ public class MainActivity extends Activity {
                         : R.drawable.ic_speaker_off, null);
         if (glyph != null) {
             glyph = glyph.mutate();
-            glyph.setBounds(0, 0, dp(20), dp(20));
-            glyph.setColorFilter(on ? Th.LOUD : Th.dim,
+            // v2.25 (item G): 18dp glyph + 4dp padding — the
+            // cell's content was ~20dp wider than its flex
+            // share at 1080 wide and the state word clipped.
+            glyph.setBounds(0, 0, dp(18), dp(18));
+            glyph.setColorFilter(on ? Th.LOUD : Th.text,
                     android.graphics.PorterDuff.Mode.SRC_IN);
         }
         traySpeakerButton.setCompoundDrawables(glyph, null, null, null);
-        traySpeakerButton.setCompoundDrawablePadding(dp(6));
+        traySpeakerButton.setCompoundDrawablePadding(dp(4));
         android.text.SpannableString text =
                 new android.text.SpannableString(
                         "Speaker \u00B7 " + (on ? "ON" : "OFF"));
@@ -2504,17 +2553,15 @@ public class MainActivity extends Activity {
                     Th.LOUD), text.length() - 2, text.length(),
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        // v2.24 (NON-CONFORMING, superseded — see the v2.24
-        // session record's correction header): this form restored
-        // Amendment F's letter on a relayed "instance ruling" that
-        // never existed; Palette issued no such ruling and never
-        // verified this build. Amendment J governs: the shipped
-        // v2.23 colour form is ratified and the Speaker furniture
-        // stroke (accent 40%) is restored in the follow-up build.
-        // This code is retained only as the artifact of record.
+        // v2.25 (Amendment J): the furniture stroke is back —
+        // theme accent at 40%, matching Repeat. v2.23 removed
+        // it under a ruling made on a false premise; J voided
+        // that clause and restored the stroke. The colour
+        // forms stay as shipped in v2.23 (on = whole group
+        // amber, off = full light text), ratified by J.
         traySpeakerButton.setBackground(
-                stripBg(0x4D000000, 0x4D000000, 12));
-        traySpeakerButton.setTextColor(on ? Th.text : Th.dim);
+                stripBg(0x4D000000, Th.accent40, 12));
+        traySpeakerButton.setTextColor(on ? Th.LOUD : Th.text);
         traySpeakerButton.setText(text);
         traySpeakerButton.setContentDescription(
                 "Speaker override, " + (on ? "on" : "off"));
@@ -3033,10 +3080,12 @@ public class MainActivity extends Activity {
         // the speaker gate and is left alone. Engine stop only —
         // the silence latch belongs to "shut up" proper.
         if (!on && !audioRouteOut()) stopSpeechEngines();
+        // v2.25 (delta B): old -> new on the state word, same
+        // old->new discipline as the mode lines (delta A).
         log("Speaker override " + (on
-                ? "ON — in Firehose, replies read aloud on the phone speaker"
+                ? "ON (was OFF) [In-app] — in Firehose, replies read aloud on the phone speaker"
                     + " even with no headphones/car route (e.g. home alone)."
-                : "OFF — in Firehose, replies need a Bluetooth/wired route again."));
+                : "OFF (was ON) [In-app] — in Firehose, replies need a Bluetooth/wired route again."));
         // Spec §6 retest hook: the widget must reflect the toggle.
         WalkieWidget.setRouteLine(this, widgetRouteLine());
     }
@@ -3665,6 +3714,26 @@ public class MainActivity extends Activity {
     }
 
     void startBtMonitor() {
+        // Field fix (2026-11-21, the fresh-install crash): the
+        // monitor's connectedDevice foreground type needs
+        // BLUETOOTH_CONNECT held when startForeground runs —
+        // on Android 14+ the system kills the process when it
+        // isn't. A fresh install has never been granted it (the
+        // wizard asks later), yet the monitoring pref defaults
+        // ON, so the onCreate auto-start crashed every
+        // first-time install on Android 14+ at open, before the
+        // wizard. Established devices hold the grant, which is
+        // why it hid. Gate here, at the one door every start
+        // walks through; onResume retries, so the monitor
+        // starts as soon as the grant lands.
+        if (android.os.Build.VERSION.SDK_INT >= 31
+                && checkSelfPermission(
+                        android.Manifest.permission.BLUETOOTH_CONNECT)
+                        != PackageManager.PERMISSION_GRANTED) {
+            log("BT monitor deferred — Nearby devices permission"
+                    + " not granted yet.");
+            return;
+        }
         try {
             Intent svc = new Intent(this, MonitorService.class);
             if (android.os.Build.VERSION.SDK_INT >= 26) {
@@ -4612,6 +4681,12 @@ public class MainActivity extends Activity {
         if (action == android.view.KeyEvent.ACTION_UP) {
             volDownHeld = false;
             ui.removeCallbacks(volDownHoldRunnable);
+            // v1.0.2 (field finding #3): a key-up reaching this
+            // path stops BOTH recording paths — the activity's and
+            // TalkService's split flags were part of the defect
+            // surface; a release owed to one must not leave the
+            // other running.
+            if (TalkService.isRecording()) TalkService.stopTalk(this);
             if (recording && (talkRecordingHold || volDownPressStop)) {
                 stopRecordingAndSend();
             } else if (!recording) {
@@ -4724,6 +4799,34 @@ public class MainActivity extends Activity {
             setTalkStyle(0);
             setStatus(linkClient != null ? "Connected — ready" : "Not connected");
         }
+    }
+
+    // v1.0.2 (field finding #3): the discard stop. A recording
+    // latched by a lost key-up (the wizard's key-test step, a step
+    // transition eating the release) must end WITHOUT sending —
+    // on 2026-11-21 the 55 s cap's send path posted 55 s of room
+    // audio at the void. Same teardown as stopRecordingAndSend,
+    // minus the send.
+    void stopRecordingDiscard(String why) {
+        recordTargetSession = null;
+        recording = false;
+        AudioDuck.release(this);
+        talkRecordingHold = false;
+        talkHoldStarted = false;
+        talkPressStop = false;
+        talkMainLabel.setText("HOLD TO TALK");
+        setTalkStyle(0);
+        setStatus(linkClient != null ? "Connected — ready" : "Not connected");
+        try {
+            if (recorder != null) {
+                recorder.stop();
+                recorder.release();
+                recorder = null;
+            }
+        } catch (Exception ignored) {}
+        int kept;
+        synchronized (pcmBuffer) { kept = pcmBuffer.size(); pcmBuffer.reset(); }
+        log("Recording discarded — " + why + " (kept " + kept + " B, not sent).");
     }
 
     void stopRecordingAndSend() {
@@ -5972,13 +6075,28 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(28), dp(44), dp(28), dp(24));
+        wizCol = col;
         wizardRoot.addView(col, new android.widget.FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        // v1.0.2 (field finding #2, second half): the wizard's
+        // middle SCROLLS. It didn't, and a tall step (step 0's
+        // disclosure + six theme rows) overflowed the screen and
+        // squeezed the footer row into the leftover strip —
+        // measured on the rig: the Next pill rendered 67 px of
+        // its ~150 px height, its bottom exactly at the padding
+        // boundary. The footer now always gets its full height;
+        // the scroll area takes the weight the spacer used to.
+        android.widget.ScrollView wizScroll = new android.widget.ScrollView(this);
+        LinearLayout wizScrollCol = new LinearLayout(this);
+        wizScrollCol.setOrientation(LinearLayout.VERTICAL);
+        wizScroll.addView(wizScrollCol);
+        col.addView(wizScroll, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, 0, 1f));
         wizTitle = new TextView(this);
         wizTitle.setTextSize(26);
         wizTitle.setTextColor(Th.text);
         if (fontTextSemi != null) wizTitle.setTypeface(fontTextSemi);
-        col.addView(wizTitle);
+        wizScrollCol.addView(wizTitle);
         wizBody = new TextView(this);
         wizBody.setTextSize(15);
         wizBody.setTextColor(Th.text);
@@ -5986,7 +6104,7 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         bLp.setMargins(0, dp(12), 0, 0);
         wizBody.setLayoutParams(bLp);
-        col.addView(wizBody);
+        wizScrollCol.addView(wizBody);
         wizState = new TextView(this);
         wizState.setTextSize(14);
         wizState.setTextColor(Th.accent);
@@ -5994,17 +6112,14 @@ public class MainActivity extends Activity {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         sLp.setMargins(0, dp(10), 0, 0);
         wizState.setLayoutParams(sLp);
-        col.addView(wizState);
+        wizScrollCol.addView(wizState);
         wizContent = new LinearLayout(this);
         wizContent.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         cLp.setMargins(0, dp(22), 0, 0);
         wizContent.setLayoutParams(cLp);
-        col.addView(wizContent);
-        android.view.View spacer = new android.view.View(this);
-        col.addView(spacer, new LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, 0, 1f));
+        wizScrollCol.addView(wizContent);
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -6087,14 +6202,78 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    // v1.0.2 (Palette's app-wide insets ruling, field finding
+    // #2): no control and no resting content renders under the
+    // system bar. Each surface keeps its designed bottom padding
+    // as the base and adds the navigation-bar inset on top — the
+    // inset itself carries the difference between the button and
+    // gesture configurations, and absorbs display scaling.
+    // Applied by direct read at show time (onResume / wizard
+    // open): the first listener-based pass never moved the
+    // wizard footer on the rig (v1.0.2's first build) — insets
+    // dispatch does not reach these views in this window, so the
+    // value is read from the decor view when the surface shows.
+    int lastNavInset = -1;
+
+    int navBarInsetNow() {
+        android.view.WindowInsets wi =
+                getWindow().getDecorView().getRootWindowInsets();
+        int nav = 0;
+        if (wi != null) {
+            nav = android.os.Build.VERSION.SDK_INT >= 30
+                    ? wi.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+                    : wi.getSystemWindowInsetBottom();
+        }
+        if (nav <= 0) {
+            // Measured on the S20 rig (2026-11-21): this window's
+            // flags (LAYOUT_INSET_DECOR family) make the root
+            // insets report 0 for the nav bar even with a button
+            // bar present. The system dimen carries the current
+            // configuration's bar height — fall back to it.
+            int id = getResources().getIdentifier(
+                    "navigation_bar_height", "dimen", "android");
+            if (id > 0) nav = getResources().getDimensionPixelSize(id);
+        }
+        return nav;
+    }
+
+    void applyNavBarPadding(android.view.View v, int baseDp) {
+        if (v == null) return;
+        int nav = navBarInsetNow();
+        int target = dp(baseDp) + nav;
+        if (v.getPaddingBottom() != target) {
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
+                    v.getPaddingRight(), target);
+        }
+        if (nav != lastNavInset) {
+            lastNavInset = nav;
+            log("Insets: navigation bar bottom = " + nav
+                    + " px — clearances applied.");
+        }
+    }
+
+    void applyAllNavBarPaddings() {
+        applyNavBarPadding(mainRoot, 15);
+        applyNavBarPadding(settingsBox, 8);
+        applyNavBarPadding(wizCol, 24);
+    }
+
     void openWizard(int step) {
         if (wizardRoot == null) return;
         wizardShown = true;
         wizardRoot.setVisibility(android.view.View.VISIBLE);
+        // v1.0.2: clearances land once the wizard is attached and
+        // the decor's insets are readable.
+        wizardRoot.post(new Runnable() {
+            @Override public void run() { applyAllNavBarPaddings(); }
+        });
         showWizardStep(step);
     }
 
     void closeWizard() {
+        // v1.0.2 (field finding #3): leaving the wizard ends any
+        // in-progress recording, discarded (see showWizardStep).
+        if (recording) stopRecordingDiscard("wizard closed mid-recording");
         wizardShown = false;
         prefs.edit().remove("wizard_resume_step").apply();
         if (wizardRoot != null) {
@@ -6124,6 +6303,14 @@ public class MainActivity extends Activity {
     }
 
     void showWizardStep(int step) {
+        // v1.0.2 (field finding #3): a step CHANGE ends any
+        // in-progress recording, discarded — a key-up lost across
+        // the transition latched one for the full 55 s cap on
+        // 2026-11-21. Same-step refreshes (refreshWizard) do not
+        // trip this.
+        if (step != wizardStep && recording) {
+            stopRecordingDiscard("wizard step changed mid-recording");
+        }
         wizardStep = step;
         wizContent.removeAllViews();
         wizBackBtn.setVisibility(step == 0 || step == 10
@@ -6332,6 +6519,10 @@ public class MainActivity extends Activity {
                     @Override public void onClick(android.view.View v) {
                         prefs.edit().putBoolean("speaker_override", true)
                                 .putBoolean("route_q_speaker_seen", true).apply();
+                        // v2.25 (delta B): this write was silent —
+                        // every in-app speaker_override write logs.
+                        log("Speaker override ON (was " + (on ? "ON" : "OFF")
+                                + ") [Setup wizard]");
                         refreshSpeakerOverrideButton();
                         showWizardStep(7);
                     }
@@ -6341,6 +6532,10 @@ public class MainActivity extends Activity {
                     @Override public void onClick(android.view.View v) {
                         prefs.edit().putBoolean("speaker_override", false)
                                 .putBoolean("route_q_speaker_seen", true).apply();
+                        // v2.25 (delta B): logged, like every
+                        // in-app speaker_override write.
+                        log("Speaker override OFF (was " + (on ? "ON" : "OFF")
+                                + ") [Setup wizard]");
                         refreshSpeakerOverrideButton();
                         showWizardStep(7);
                     }
@@ -6648,6 +6843,16 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // v1.0.2: nav-bar clearances (see applyNavBarPadding).
+        applyAllNavBarPaddings();
+        // Field fix (2026-11-21): retry the monitor start —
+        // startBtMonitor gates on the Nearby devices grant, so
+        // this is a no-op until the grant lands (wizard,
+        // Settings, or a pairing flow), then starts it.
+        if (prefs != null
+                && prefs.getBoolean(MonitorService.KEY_MONITORING, true)) {
+            startBtMonitor();
+        }
         registerAnnounceReceiver();
         drainAnnouncements();
         refreshVolumeButton();
@@ -6866,6 +7071,15 @@ public class MainActivity extends Activity {
                                 localTts.setOnUtteranceProgressListener(
                                         new android.speech.tts.UtteranceProgressListener() {
                                             @Override public void onStart(String utteranceId) {
+                                                // v2.25: the start line —
+                                                // its absence in v2.21
+                                                // made the 2026-11-21 field
+                                                // log unable to separate
+                                                // "never started" from
+                                                // "started and stalled".
+                                                log("Utterance started: " + utteranceId);
+                                                uttStartMs.put(utteranceId,
+                                                        SystemClock.elapsedRealtime());
                                                 SpeechState.start();
                                             }
                                             @Override public void onDone(String utteranceId) {
@@ -6874,6 +7088,7 @@ public class MainActivity extends Activity {
                                                 // becomes attributable to its
                                                 // utterance in the log.
                                                 log("Utterance done: " + utteranceId);
+                                                logUtterancePhases(utteranceId);
                                                 SpeechState.stop();
                                                 // v2.00: speech-end stamp for the intro silence reset.
                                                 lastSpeechEndMs = System.currentTimeMillis();
@@ -6887,6 +7102,7 @@ public class MainActivity extends Activity {
                                                 // invisible in the log; record them.
                                                 log("Phone TTS playback error (utterance "
                                                         + utteranceId + ").");
+                                                logUtterancePhases(utteranceId);
                                                 SpeechState.stop();
                                                 lastSpeechEndMs = System.currentTimeMillis();
                                                 SpeechFocus.utteranceFinished(utteranceId);
@@ -6897,6 +7113,7 @@ public class MainActivity extends Activity {
                                                 // v1.52: completion logging (see onDone).
                                                 log("Utterance stopped: " + utteranceId
                                                         + (interrupted ? " (interrupted)" : ""));
+                                                logUtterancePhases(utteranceId);
                                                 SpeechState.stop();
                                                 lastSpeechEndMs = System.currentTimeMillis();
                                                 SpeechFocus.utteranceFinished(utteranceId);
@@ -6991,6 +7208,7 @@ public class MainActivity extends Activity {
                 // v1.50: unique utterance IDs + in-flight tracking,
                 // so SpeechFocus holds until playback completes.
                 String sacrificeId = "walkie-sacrifice-" + (++utteranceSeq);
+                uttQueueMs.put(sacrificeId, SystemClock.elapsedRealtime());
                 if (localTts.speak(COLD_ROUTE_SACRIFICE, firstFlag,
                         null, sacrificeId)
                         == android.speech.tts.TextToSpeech.SUCCESS) {
@@ -7000,6 +7218,7 @@ public class MainActivity extends Activity {
                 // the content — the design's queue order.
                 if (wantIntro) {
                     String introId = "walkie-intro-" + (++utteranceSeq);
+                    uttQueueMs.put(introId, SystemClock.elapsedRealtime());
                     if (localTts.speak(introText,
                             android.speech.tts.TextToSpeech.QUEUE_ADD,
                             null, introId)
@@ -7008,6 +7227,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 String replyId = "walkie-reply-" + (++utteranceSeq);
+                uttQueueMs.put(replyId, SystemClock.elapsedRealtime());
                 if (localTts.speak(text,
                         android.speech.tts.TextToSpeech.QUEUE_ADD, null, replyId)
                         == android.speech.tts.TextToSpeech.SUCCESS) {
@@ -7023,6 +7243,7 @@ public class MainActivity extends Activity {
                 applyProfile(profile);
                 if (wantIntro) {
                     String introId = "walkie-intro-" + (++utteranceSeq);
+                    uttQueueMs.put(introId, SystemClock.elapsedRealtime());
                     int introFlag = flush
                             ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
                             : android.speech.tts.TextToSpeech.QUEUE_ADD;
@@ -7031,6 +7252,7 @@ public class MainActivity extends Activity {
                         SpeechFocus.utteranceQueued(introId, flush, firstOfSet);
                     }
                     String replyId = "walkie-reply-" + (++utteranceSeq);
+                    uttQueueMs.put(replyId, SystemClock.elapsedRealtime());
                     if (localTts.speak(text,
                             android.speech.tts.TextToSpeech.QUEUE_ADD,
                             null, replyId)
@@ -7039,6 +7261,7 @@ public class MainActivity extends Activity {
                     }
                 } else {
                     String replyId = "walkie-reply-" + (++utteranceSeq);
+                    uttQueueMs.put(replyId, SystemClock.elapsedRealtime());
                     int replyFlag = flush
                             ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
                             : android.speech.tts.TextToSpeech.QUEUE_ADD;
