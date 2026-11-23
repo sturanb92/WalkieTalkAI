@@ -1077,7 +1077,7 @@ public class MainActivity extends Activity {
         // Audit fix #6 (v1.0.3): the Connected row is tappable —
         // the same connect/reconnect action as the console's
         // "Connect link" row.
-        rowCheckConn = makeRow("Connected to your Muse", new android.view.View.OnClickListener() {
+        rowCheckConn = makeRow("Your Muse link", new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { toggleLink(); }
         });
         groupAdd(cardDeep, rowCheckConn.box);
