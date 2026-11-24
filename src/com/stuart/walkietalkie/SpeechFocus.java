@@ -52,7 +52,26 @@ public class SpeechFocus {
     private static final android.media.AudioManager.OnAudioFocusChangeListener LISTENER =
             new android.media.AudioManager.OnAudioFocusChangeListener() {
                 @Override public void onAudioFocusChange(int focusChange) {
-                    // We only request focus to wake the route; nothing to do.
+                    // Behaviour unchanged (focus is requested only to
+                    // wake the route), but v2.27 LOGS every change:
+                    // the 2026-11-24 field log could not see focus
+                    // losses or ducking at all, because this listener
+                    // was a deliberate no-op. LogStore stamps the time.
+                    String name;
+                    switch (focusChange) {
+                        case android.media.AudioManager.AUDIOFOCUS_GAIN:
+                            name = "GAIN"; break;
+                        case android.media.AudioManager.AUDIOFOCUS_LOSS:
+                            name = "LOSS"; break;
+                        case android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+                            name = "LOSS_TRANSIENT"; break;
+                        case android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
+                            name = "LOSS_TRANSIENT_CAN_DUCK"; break;
+                        default:
+                            name = "OTHER"; break;
+                    }
+                    LogStore.appendLine("SpeechFocus: focus change "
+                            + focusChange + " (" + name + ")");
                 }
             };
     private static final android.os.Handler HANDLER =

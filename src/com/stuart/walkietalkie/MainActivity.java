@@ -333,10 +333,19 @@ public class MainActivity extends Activity {
             new java.util.HashMap<>();
     private final java.util.Map<String, Long> uttStartMs =
             new java.util.HashMap<>();
+    // v2.27 (stutter diagnostics): each utterance's character
+    // count, registered where its id is minted. The started line
+    // logs it beside the phases' play duration, so a stall inside
+    // playback shows as play time stretched past what the char
+    // count predicts (phone-side), while true durations during a
+    // heard stutter point past the phone (BT link / earbud side).
+    private final java.util.Map<String, Integer> uttChars =
+            new java.util.HashMap<>();
 
     private void logUtterancePhases(String utteranceId) {
         Long q = uttQueueMs.remove(utteranceId);
         Long s = uttStartMs.remove(utteranceId);
+        uttChars.remove(utteranceId);
         if (q == null || s == null) return;
         long now = SystemClock.elapsedRealtime();
         log("Utterance phases: " + utteranceId
@@ -6912,6 +6921,37 @@ public class MainActivity extends Activity {
     private static final String COLD_ROUTE_SACRIFICE = "start";
 
     /** v1.92: describe one audio device for the route log lines. */
+    /** v2.27 (stutter diagnostics): the app's read of the current
+     *  output device, for the Utterance started line. The TTS
+     *  engine's own track is not ours to query, so this names the
+     *  most-preferred connected sink in the order Android routes
+     *  media (A2DP, then SCO, then wired, then the speaker) —
+     *  labelled a read, not a measurement. Best-effort like the
+     *  route snapshot. */
+    private String outputDeviceLabel() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager)
+                    getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return "unknown";
+            android.media.AudioDeviceInfo[] outs =
+                    am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS);
+            int[] pref = {
+                    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                    android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                    android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                    android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER };
+            for (int t : pref) {
+                for (android.media.AudioDeviceInfo d : outs) {
+                    if (d.isSink() && d.getType() == t) return audioDeviceLabel(d);
+                }
+            }
+            return "unknown";
+        } catch (Exception e) {
+            return "unknown";
+        }
+    }
+
     private static String audioDeviceLabel(android.media.AudioDeviceInfo d) {
         String t;
         switch (d.getType()) {
@@ -7077,7 +7117,11 @@ public class MainActivity extends Activity {
                                                 // log unable to separate
                                                 // "never started" from
                                                 // "started and stalled".
-                                                log("Utterance started: " + utteranceId);
+                                                Integer cc = uttChars.get(utteranceId);
+                                                log("Utterance started: " + utteranceId
+                                                        + " · " + (cc == null ? "?" : cc)
+                                                        + " chars · out: "
+                                                        + outputDeviceLabel());
                                                 uttStartMs.put(utteranceId,
                                                         SystemClock.elapsedRealtime());
                                                 SpeechState.start();
@@ -7209,6 +7253,7 @@ public class MainActivity extends Activity {
                 // so SpeechFocus holds until playback completes.
                 String sacrificeId = "walkie-sacrifice-" + (++utteranceSeq);
                 uttQueueMs.put(sacrificeId, SystemClock.elapsedRealtime());
+                uttChars.put(sacrificeId, COLD_ROUTE_SACRIFICE.length());
                 if (localTts.speak(COLD_ROUTE_SACRIFICE, firstFlag,
                         null, sacrificeId)
                         == android.speech.tts.TextToSpeech.SUCCESS) {
@@ -7219,6 +7264,7 @@ public class MainActivity extends Activity {
                 if (wantIntro) {
                     String introId = "walkie-intro-" + (++utteranceSeq);
                     uttQueueMs.put(introId, SystemClock.elapsedRealtime());
+                    uttChars.put(introId, introText.length());
                     if (localTts.speak(introText,
                             android.speech.tts.TextToSpeech.QUEUE_ADD,
                             null, introId)
@@ -7228,6 +7274,7 @@ public class MainActivity extends Activity {
                 }
                 String replyId = "walkie-reply-" + (++utteranceSeq);
                 uttQueueMs.put(replyId, SystemClock.elapsedRealtime());
+                uttChars.put(replyId, text.length());
                 if (localTts.speak(text,
                         android.speech.tts.TextToSpeech.QUEUE_ADD, null, replyId)
                         == android.speech.tts.TextToSpeech.SUCCESS) {
@@ -7244,6 +7291,7 @@ public class MainActivity extends Activity {
                 if (wantIntro) {
                     String introId = "walkie-intro-" + (++utteranceSeq);
                     uttQueueMs.put(introId, SystemClock.elapsedRealtime());
+                    uttChars.put(introId, introText.length());
                     int introFlag = flush
                             ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
                             : android.speech.tts.TextToSpeech.QUEUE_ADD;
@@ -7253,6 +7301,7 @@ public class MainActivity extends Activity {
                     }
                     String replyId = "walkie-reply-" + (++utteranceSeq);
                     uttQueueMs.put(replyId, SystemClock.elapsedRealtime());
+                    uttChars.put(replyId, text.length());
                     if (localTts.speak(text,
                             android.speech.tts.TextToSpeech.QUEUE_ADD,
                             null, replyId)
@@ -7262,6 +7311,7 @@ public class MainActivity extends Activity {
                 } else {
                     String replyId = "walkie-reply-" + (++utteranceSeq);
                     uttQueueMs.put(replyId, SystemClock.elapsedRealtime());
+                    uttChars.put(replyId, text.length());
                     int replyFlag = flush
                             ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
                             : android.speech.tts.TextToSpeech.QUEUE_ADD;
