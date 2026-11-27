@@ -44,6 +44,11 @@ z.close()
 EOF
 cd ..
 $BT/zipalign -P 16 -f 4 build/unsigned.apk build/aligned.apk
+# Signing password comes from the environment, never from this file
+# (Audit fix #5, ported from the public branch 2026-11-27 — the repo
+# is going public, so no password may live in build.sh):
+#   export WALKIE_KS_PASS='...'  (from the password manager / Drive note)
+: "${WALKIE_KS_PASS:?Set WALKIE_KS_PASS to the personal keystore password before building}"
 $BT/apksigner sign --ks keystore.jks --ks-pass "pass:$KS_PASS" \
     --key-pass "pass:$KS_PASS" --ks-key-alias walkie \
     --out build/walkietalkie.apk build/aligned.apk
