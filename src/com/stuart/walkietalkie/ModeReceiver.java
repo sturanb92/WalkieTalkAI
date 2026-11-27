@@ -30,10 +30,8 @@ public class ModeReceiver extends BroadcastReceiver {
         if (next == MainActivity.MODE_FIREHOSE) {
             SpeechState.clearSilence();
         }
-        // v2.25 (delta A): old -> new, like the in-app line.
         LogStore.appendLine("Widget: speech mode cycled to "
-                + MainActivity.modeName(next) + " (was "
-                + MainActivity.modeName(m) + ").");
+                + MainActivity.modeName(next) + ".");
         WalkieWidget.refresh(context);
     }
 }

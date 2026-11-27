@@ -209,20 +209,10 @@ public class MonitorService extends Service {
                 .setContentIntent(pi)
                 .setOngoing(true);
         Notification n = b.build();
-        try {
-            if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(MONITOR_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-            } else {
-                startForeground(MONITOR_ID, n);
-            }
-        } catch (Exception e) {
-            // Field fix (2026-11-21): a typed foreground start
-            // without its runtime permission (BLUETOOTH_CONNECT
-            // on a fresh install) must never take the process
-            // down from any entry point — stand down instead.
-            // MainActivity's gate keeps this from being the
-            // normal path; this is the last line of defence.
-            stopSelf();
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(MONITOR_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+        } else {
+            startForeground(MONITOR_ID, n);
         }
     }
 

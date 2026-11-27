@@ -120,16 +120,12 @@ final class QuickActions {
     private static Result setMode(Context ctx, int mode, String name) {
         // Same prefs file + key MainActivity reads live in
         // speechMode(); its tray cell catches up on next resume.
-        android.content.SharedPreferences p = ctx.getSharedPreferences(
-                "walkie", Context.MODE_PRIVATE);
-        int old = p.getInt("speech_mode", MainActivity.MODE_PHRASES);
-        p.edit().putInt("speech_mode", mode).apply();
+        ctx.getSharedPreferences("walkie", Context.MODE_PRIVATE)
+                .edit().putInt("speech_mode", mode).apply();
         // v2.22: every mode change logs with its source — this
         // path (a spoken / typed quick action) used to be silent.
-        // v2.25 (delta A): old -> new, like the other writers.
         LogStore.appendLine("Quick action: speech mode set to "
-                + MainActivity.modeName(mode) + " (was "
-                + MainActivity.modeName(old) + ").");
+                + MainActivity.modeName(mode) + ".");
         return new Result("MODE SET", name);
     }
 

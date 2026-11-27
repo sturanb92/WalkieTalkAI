@@ -1,6 +1,5 @@
 package com.stuart.walkietalkie;
 
-import android.os.SystemClock;
 import android.util.Base64;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -218,34 +217,6 @@ final class LinkClient {
 
     // ---------- connection ----------
 
-    // v2.25 (delta E): per-attempt phase timings. One summary
-    // line per connect attempt names how long each phase took
-    // (fetch_vms, token_refresh when it runs, ws_connect,
-    // noise_handshake, register), so a slow or dying attempt in
-    // a field log shows WHERE it spent its time. A fresh
-    // LinkClient is built per attempt (v2.22), so these fields
-    // are per-attempt by construction.
-    private final StringBuilder phaseSb = new StringBuilder();
-    private long phaseStartMs = 0;
-    private long phaseLastMs = 0;
-
-    private void phasesBegin() {
-        phaseSb.setLength(0);
-        phaseStartMs = phaseLastMs = SystemClock.elapsedRealtime();
-    }
-
-    private void phasesMark(String name) {
-        long now = SystemClock.elapsedRealtime();
-        if (phaseSb.length() > 0) phaseSb.append(" · ");
-        phaseSb.append(name).append(' ').append(now - phaseLastMs).append("ms");
-        phaseLastMs = now;
-    }
-
-    private String phasesSummary() {
-        return phaseSb.toString() + " · total "
-                + (SystemClock.elapsedRealtime() - phaseStartMs) + "ms";
-    }
-
     void connectAsync() {
         new Thread(new Runnable() {
             @Override public void run() {
@@ -253,9 +224,6 @@ final class LinkClient {
                     connect();
                 } catch (Exception e) {
                     events.log("Link connect failed: " + e.getClass().getSimpleName() + ": " + e.getMessage());
-                    if (phaseStartMs > 0) {
-                        events.log("Link attempt phases (incomplete): " + phasesSummary());
-                    }
                     events.onDisconnected("connect failed");
                 }
             }
@@ -263,7 +231,6 @@ final class LinkClient {
     }
 
     private void connect() throws Exception {
-        phasesBegin();
         JSONObject record = new JSONObject(store.getPairingJson());
         String accessToken = record.optString("access_token");
         String apiRoot = record.optString("api_url_v2");
@@ -273,16 +240,13 @@ final class LinkClient {
         if (noiseHost.isEmpty()) noiseHost = DEFAULT_NOISE_HOST;
 
         JSONObject vm = fetchVm(apiRoot, accessToken);
-        phasesMark("fetch_vms");
         if (vm == null) {
             events.log("Device token rejected — attempting refresh…");
             JSONObject refreshed = refresh(record, apiRoot);
-            phasesMark("token_refresh");
             if (refreshed == null) throw new Exception("token refresh failed; pairing may be revoked");
             record = refreshed;
             accessToken = record.optString("access_token");
             vm = fetchVm(apiRoot, accessToken);
-            phasesMark("fetch_vms_retry");
             if (vm == null) throw new Exception("fetch_vms still failing after refresh");
         }
         String vmId = vm.optString("vm_id");
@@ -312,7 +276,6 @@ final class LinkClient {
                 "User-Agent", "musegadget/" + version + " (Android)");
         events.log("Opening noise socket to " + noiseHost + " …");
         ws.connect(url, headers);
-        phasesMark("ws_connect");
         running = true;
 
         // Noise XX handshake: raw WS binary frames.
@@ -325,7 +288,6 @@ final class LinkClient {
         ws.sendBinary(initiator.writeMessage3());
         Noise.CipherState[] cs = initiator.split();
         transport = new NoiseTransport(cs[0], cs[1]);
-        phasesMark("noise_handshake");
         events.log("Noise session established");
 
         startPingLoop();
@@ -354,8 +316,6 @@ final class LinkClient {
             sendControl(reg);
         }
         events.log("link.register sent (no device commands offered)");
-        phasesMark("register");
-        events.log("Link attempt phases: " + phasesSummary());
     }
 
     void disconnect() {
