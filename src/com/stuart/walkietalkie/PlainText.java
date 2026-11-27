@@ -1,7 +1,7 @@
 package com.stuart.walkietalkie;
 
 /**
- * v1.85 (Palette): reply text is displayed as plaintext —
+ * Reply text is displayed as plaintext —
  * markdown markers are for the chat surface, and rendering
  * "**v1.84**" with its asterisks showing is a bug, not a
  * style. Storage keeps the raw text; every display surface

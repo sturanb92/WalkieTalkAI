@@ -1,7 +1,7 @@
 package com.stuart.walkietalkie;
 
 /**
- * Audio focus for autospeak playback (v1.36). The 09:00 report showed
+ * Audio focus for autospeak playback. The 09:00 report showed
  * a reply starting inaudible on car Bluetooth, its tail only becoming
  * audible after a dictation-mic tap switched the audio path: speech
  * was playing with no focus held, so an idle BT sink never woke for
@@ -11,7 +11,7 @@ package com.stuart.walkietalkie;
  * Mirrors AudioDuck's request pattern (API 26+ request object, legacy
  * fallback below that).
  *
- * v1.50: the release is anchored to playback completion, not to the
+ * The release is anchored to playback completion, not to the
  * speak call. The 2026-10-25 06:34 log proved the old anchor loses
  * speech: focus released exactly 5 s after the speak calls while a
  * ~155-char chunk was still playing, and everything after the
@@ -61,7 +61,7 @@ public class SpeechFocus {
     private static final Runnable RELEASE = new Runnable() {
         @Override public void run() { releaseNow(); }
     };
-    // v1.50: IDs of utterances queued to the engine and not yet
+    // IDs of utterances queued to the engine and not yet
     // finished (onDone/onError/onStop). Focus stays held while this
     // is non-empty; see the class comment.
     private static final java.util.HashSet<String> LIVE =
@@ -77,7 +77,7 @@ public class SpeechFocus {
      * remain, the normal 5 s tail release applies. Callers hold the
      * class lock.
      */
-    // v1.94: a spoken SET (one reply, however many sentence
+    // A spoken SET (one reply, however many sentence
     // utterances) holds focus across its inter-sentence gaps. The
     // 5 s tail used to start whenever the in-flight set emptied —
     // which happens between sentences of a live-streamed reply —
@@ -101,12 +101,12 @@ public class SpeechFocus {
         }
     }
 
-    /** v1.50: an utterance was successfully queued to the engine. */
+    /** An utterance was successfully queued to the engine. */
     public static synchronized void utteranceQueued(String id, boolean flush) {
         utteranceQueued(id, flush, false);
     }
 
-    /** v1.94: setStart marks the first utterance of a spoken set —
+    /** SetStart marks the first utterance of a spoken set —
      *  the set then holds focus across its sentence gaps (above). */
     public static synchronized void utteranceQueued(String id, boolean flush,
             boolean setStart) {
@@ -117,13 +117,13 @@ public class SpeechFocus {
         rearmTimers();
     }
 
-    /** v1.50: an utterance finished (done, error, or stopped). */
+    /** An utterance finished (done, error, or stopped). */
     public static synchronized void utteranceFinished(String id) {
         if (id != null) LIVE.remove(id);
         rearmTimers();
     }
 
-    /** v2.06: utterances are queued to the engine and not yet
+    /** Utterances are queued to the engine and not yet
      *  finished — the speech queue's busy test (with
      *  SpeechState.speaking for playback itself). */
     public static synchronized boolean hasLiveUtterances() {
@@ -136,7 +136,7 @@ public class SpeechFocus {
         setOpen = false;
         LogStore.appendLine("SpeechFocus: watchdog release"
                 + " (utterance completion never arrived)");
-        // v1.52: the same missing completion strands the shared
+        // The same missing completion strands the shared
         // speech counter behind the mic-drop gate — heal it here
         // too, on the same proof.
         SpeechState.reset();
@@ -149,14 +149,14 @@ public class SpeechFocus {
     }
 
     public static synchronized void hold(android.content.Context ctx) {
-        // v1.49: hold/release transitions are logged (via LogStore)
+        // Hold/release transitions are logged (via LogStore)
         // so a future log can line focus timing up against speech
         // and settle whether a mid-reply pause straddles a release.
         boolean wasHeld = held;
         boolean released = false;
         HANDLER.removeCallbacks(RELEASE);
         if (ctx != null) appCtx = ctx.getApplicationContext();
-        // v1.38: under car mode, claim full transient focus — a duck
+        // Under car mode, claim full transient focus — a duck
         // request may be rendered quietly under AA arbitration, while
         // transient gain matches how voice prompts claim the channel.
         boolean car = carMode(ctx);

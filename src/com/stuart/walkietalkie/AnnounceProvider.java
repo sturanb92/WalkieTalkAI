@@ -33,7 +33,7 @@ public class AnnounceProvider extends ContentProvider {
 
     static final String PREFS = "walkie_announce";
     static final String ACTION = "com.stuart.walkietalkie.ANNOUNCE";
-    // v2.07: the queue append below is a read-modify-write on the
+    // The queue append below is a read-modify-write on the
     // prefs string; two announce calls landing together (a skill
     // crossing + the Character crossing in one ingest — the common
     // case) are dispatched on separate binder threads and raced:

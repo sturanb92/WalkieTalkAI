@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * v1.72: the phrase bank AS DATA (Stuart, 2026-10-26 00:19 —
+ * The phrase bank AS DATA (Stuart, 2026-10-26 00:19 —
  * "the bank is data, not code"). Entries live in SharedPreferences
  * as JSON ({trigger, text, sfx, pierce}) and are read at runtime,
  * so new phrases are added from the Console's PHRASE BANK card
@@ -19,8 +19,8 @@ import java.util.List;
  *   [[walkie:phrase=<trigger>]]            speak the entry
  *   [[walkie:phrase=<trigger>|<subject>]]  speak it with a subject
  *   [[walkie:say=<text>]]                  speak arbitrary text
- *   [[walkie:bank_add=<trigger>|<text>]]  add/replace an entry (v1.73)
- *   [[walkie:bank_remove=<trigger>]]      remove an entry (v1.73)
+ *   [[walkie:bank_add=<trigger>|<text>]]  add/replace an entry
+ *   [[walkie:bank_remove=<trigger>]]      remove an entry
  * A reply carrying a phrase/say marker is a control message: the
  * app speaks the phrase and does NOT read the reply out. Bank
  * markers are different: they edit the bank silently, are stripped,
@@ -59,7 +59,7 @@ final class PhraseBank {
 
     private static List<Entry> seeds() {
         List<Entry> s = new ArrayList<>();
-        // v2.14: universal seed \u2014 no entry names a person;
+        // Universal seed \u2014 no entry names a person;
         // existing installs keep their stored bank untouched.
         s.add(new Entry("summons", "Hey \u2014 are you there?", SFX_NONE, true));
         s.add(new Entry("ready", "Ready.", SFX_NONE, false));

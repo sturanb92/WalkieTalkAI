@@ -34,7 +34,7 @@ final class LogStore {
         File dir = ctx.getFilesDir();
         logFile = new File(dir, "walkie-log.txt");
         crashFile = new File(dir, "walkie-crash.txt");
-        appendLine("=== process start " + stamp() + " — app " + version(ctx) + " ===");
+        appendLine("=== process start " + stamp() + ": app " + version(ctx) + " ===");
     }
 
     static String stamp() {
@@ -72,7 +72,7 @@ final class LogStore {
             List<String> lines = readLines(logFile);
             int keep = Math.min(lines.size(), 1500);
             FileWriter w = new FileWriter(logFile, false);
-            w.write("=== log trimmed " + stamp() + " — keeping last " + keep + " lines ===\n");
+            w.write("=== log trimmed " + stamp() + ": keeping last " + keep + " lines ===\n");
             for (int i = lines.size() - keep; i < lines.size(); i++) {
                 w.write(lines.get(i) + "\n");
             }

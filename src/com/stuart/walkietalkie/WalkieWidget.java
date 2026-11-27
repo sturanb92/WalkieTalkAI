@@ -10,7 +10,7 @@ import android.content.SharedPreferences;
 import android.widget.RemoteViews;
 
 /**
- * Home-screen widget (v1.9): link status, last reply snippet, a Talk
+ * Home-screen widget: link status, last reply snippet, a Talk
  * button that opens the app ready to talk, and a Repeat button that
  * speaks the last reply via SpeakService without opening the app.
  * RemoteViews only supports taps, so recording still happens in-app.
@@ -31,14 +31,14 @@ public class WalkieWidget extends AppWidgetProvider {
         boolean recording = prefs.getBoolean("widget_recording", false);
         Th.load(prefs);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_walkie);
-        // v2.14: the widget speaks of the user's own Muse, by
+        // The widget speaks of the user's own Muse, by
         // their name (default Muse) — never the builder's.
         String agent = prefs.getString("agent_name", "");
         if (agent == null || agent.trim().isEmpty()) agent = "Muse";
         views.setTextViewText(R.id.widget_title,
                 agent.trim().toUpperCase(java.util.Locale.US) + " WALKIE-TALKIE");
         views.setTextViewText(R.id.widget_status, status);
-        // v1.55 (spec §4): second line — route + shut-up state,
+        // Second line — route + shut-up state,
         // written by the app (it owns route/pref knowledge).
         views.setTextViewText(R.id.widget_route,
                 prefs.getString("widget_route", ""));
@@ -52,7 +52,7 @@ public class WalkieWidget extends AppWidgetProvider {
         // on every update from the status the app feeds us.
         views.setInt(R.id.widget_root, "setBackgroundResource",
                 stateBackground(context, status, recording));
-        // v2.14: themed button skins (Purple keeps the base art;
+        // Themed button skins (Purple keeps the base art;
         // other themes use their generated variants).
         views.setInt(R.id.btn_widget_talk, "setBackgroundResource",
                 themed(context, "widget_btn_talk"));
@@ -61,7 +61,7 @@ public class WalkieWidget extends AppWidgetProvider {
         views.setInt(R.id.btn_widget_speaker, "setBackgroundResource",
                 themed(context, "widget_btn"));
 
-        // Talk toggles recording directly (v1.10); everything else on
+        // Talk toggles recording directly; everything else on
         // the widget opens the app.
         Intent talk = new Intent(context, WidgetTalkReceiver.class);
         talk.setAction(WidgetTalkReceiver.ACTION_TALK);
@@ -98,7 +98,7 @@ public class WalkieWidget extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         views.setOnClickPendingIntent(R.id.btn_widget_speaker, speakerPi);
 
-        // Speech-mode cycle (v2.12): the button names the current
+        // Speech-mode cycle: the button names the current
         // mode and cycles Firehose → Phrases → Shut up on tap.
         int mode = prefs.getInt("speech_mode", MainActivity.MODE_PHRASES);
         if (mode < MainActivity.MODE_FIREHOSE || mode > MainActivity.MODE_SHUTUP) {
@@ -109,7 +109,7 @@ public class WalkieWidget extends AppWidgetProvider {
         // 2026-11-17). One word, same size as Repeat / Tokens.
         views.setTextViewText(R.id.btn_widget_mode,
                 MainActivity.modeName(mode));
-        // Widget Mode cell (v2.23): wears the tray's
+        // Widget Mode cell: wears the tray's
         // three-state treatment (Palette's Amendments H + I,
         // ruling file on her lane's records) — theme-
         // independent constants, so fixed drawables, no
@@ -131,7 +131,7 @@ public class WalkieWidget extends AppWidgetProvider {
         return views;
     }
 
-    /** v2.14: a drawable by base name, themed when a variant
+    /** A drawable by base name, themed when a variant
      *  exists for the current theme (Purple has none — the base
      *  art IS Purple's). */
     static int themed(Context context, String base) {
@@ -181,7 +181,7 @@ public class WalkieWidget extends AppWidgetProvider {
         refresh(context);
     }
 
-    /** v1.55 (spec §4): the widget's route/shut-up line. */
+    /** The widget's route/shut-up line. */
     static void setRouteLine(Context context, String line) {
         try {
             context.getSharedPreferences("walkie", Context.MODE_PRIVATE)

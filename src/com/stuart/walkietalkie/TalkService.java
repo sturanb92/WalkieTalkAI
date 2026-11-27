@@ -19,7 +19,7 @@ import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 
 /**
- * Widget Talk button (v1.10): direct start/stop recording without
+ * Widget Talk button: direct start/stop recording without
  * opening the app. First tap starts recording (foreground service,
  * microphone type); second tap stops and sends the note through the
  * live link published in LinkHolder by MainActivity. If no link is
@@ -29,7 +29,7 @@ public class TalkService extends Service {
     private static final String CHANNEL = "widget_talk";
     private static final int NOTIF_ID = 3002;
 
-    // v2.03: explicit start/stop for the Pebble bridge. A dropped or
+    // Explicit start/stop for the Pebble bridge. A dropped or
     // duplicated watch message must never TOGGLE the recorder (a lost
     // STOP against a toggle would START a recording), so the bridge
     // gets idempotent actions: START while recording and STOP while
@@ -66,7 +66,7 @@ public class TalkService extends Service {
     private volatile long reads;
     private volatile long readBytes;
     private volatile long errReads;
-    // v1.51: bytes dropped by the mic-drop gate (parity with
+    // Bytes dropped by the mic-drop gate (parity with
     // MainActivity) — a kept=0 summary now explains itself.
     private volatile long droppedBytes;
 
@@ -84,7 +84,7 @@ public class TalkService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         handler = new Handler(Looper.getMainLooper());
-        // v1.51: startForeground FIRST, on every path. The widget
+        // StartForeground FIRST, on every path. The widget
         // receiver always enters via startForegroundService(), which
         // obliges this service to call startForeground() within
         // ~5 s — the 2026-10-25 07:53 crash (ForegroundServiceDidNot-
@@ -100,7 +100,7 @@ public class TalkService extends Service {
             if (recording) {
                 stopRecordingAndSend();
             } else {
-                LogStore.appendLine("Talk STOP ignored — not recording [bridge].");
+                LogStore.appendLine("Talk STOP ignored: not recording [bridge].");
                 stopSelf();
             }
             return START_NOT_STICKY;
@@ -108,7 +108,7 @@ public class TalkService extends Service {
         if (recording) {
             if (wantStart) {
                 // Idempotent no-op; the running instance keeps recording.
-                LogStore.appendLine("Talk START ignored — already recording [bridge].");
+                LogStore.appendLine("Talk START ignored: already recording [bridge].");
                 return START_NOT_STICKY;
             }
             // No action = the legacy widget toggle.
@@ -118,7 +118,7 @@ public class TalkService extends Service {
         LinkClient client = LinkHolder.client;
         if (client == null || !client.isRegistered()) {
             Toast.makeText(getApplicationContext(),
-                    "Link not connected — opening the app", Toast.LENGTH_SHORT).show();
+                    "Link not connected: opening the app", Toast.LENGTH_SHORT).show();
             Intent open = new Intent(getApplicationContext(), MainActivity.class);
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             try { startActivity(open); } catch (Exception e) { /* ignore */ }
@@ -129,7 +129,7 @@ public class TalkService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        setWidgetRecording(true, "Recording… tap ⏹ Stop to send");
+        setWidgetRecording(true, "Recording… tap Stop to send");
         handler.postDelayed(new Runnable() {
             @Override public void run() { if (recording) stopRecordingAndSend(); }
         }, 55000L);
@@ -163,23 +163,23 @@ public class TalkService extends Service {
 
     private boolean startRecording() {
         try {
-            // v1.72: starting a recording while Alli speaks stops
+            // Starting a recording while Alli speaks stops
             // her FIRST (the "shut up" fix) — otherwise the mic-drop
             // gate eats the words, "shut up" included, and queued
             // speech resumes over the recording.
             if (SpeechState.speaking) {
                 SpeechState.requestSilence();
                 LogStore.appendLine("Widget record start silenced Alli's speech.");
-                // v1.94: same orphaned-counter heal as the in-app
+                // Same orphaned-counter heal as the in-app
                 // recorder — silencing stopped the engines, so clear
                 // the speaking gate immediately rather than dropping
                 // this whole capture as "while speaking" (the
                 // 2026-10-28 failure: two notes eaten, kept=0 B).
                 SpeechState.reset();
-                // v2.09: guard the tail (see MainActivity) — the
+                // Guard the tail (see MainActivity) — the
                 // reset clears the counter, not the sound.
                 SpeechState.noteRecordStartReset();
-                LogStore.appendLine("SpeechState reset at widget record start — speaking gate cleared (guard armed).");
+                LogStore.appendLine("SpeechState reset at widget record start: speaking gate cleared (guard armed).");
             }
             int rate = 16000;
             int minBuf = AudioRecord.getMinBufferSize(rate,
@@ -208,7 +208,7 @@ public class TalkService extends Service {
                             else if (n < 0) errReads++;
                             // Drop Alli's own playback from the capture
                             // while speech is playing (change-list item 1).
-                            // v2.09: sounding() also covers the guard
+                            // Sounding() also covers the guard
                             // tail after speech ends or is reset.
                             if (n > 0 && !SpeechState.sounding()) {
                                 synchronized (pcmBuffer) { pcmBuffer.write(buf, 0, n); }
@@ -233,7 +233,7 @@ public class TalkService extends Service {
     private void stopRecordingAndSend() {
         recording = false;
         AudioDuck.release(getApplicationContext());
-        // v1.49: snapshot the mic route BEFORE the recorder stops.
+        // Snapshot the mic route BEFORE the recorder stops.
         final String stopDiag = MicDiag.describe(getApplicationContext(), recorder);
         if (handler != null) handler.removeCallbacksAndMessages(null);
         try {
@@ -251,9 +251,9 @@ public class TalkService extends Service {
                 + ", droppedWhileSpeaking=" + droppedBytes
                 + ", kept=" + pcm.length + " B; at stop: " + stopDiag);
         if (pcm.length < 12800) { // under 0.4 s at 16 kHz/16-bit — an accidental blip, not a note
-            LogStore.appendLine("Recording too short — nothing sent [widget].");
+            LogStore.appendLine("Recording too short: nothing sent [widget].");
             Toast.makeText(getApplicationContext(),
-                    "Recording too short — nothing sent", Toast.LENGTH_SHORT).show();
+                    "Recording too short: nothing sent", Toast.LENGTH_SHORT).show();
             stopSelf();
             return;
         }
@@ -282,7 +282,7 @@ public class TalkService extends Service {
             if (!on) {
                 LinkClient c = LinkHolder.client;
                 e.putString("widget_status",
-                        c != null && c.isRegistered() ? "Connected — ready" : "Not connected");
+                        c != null && c.isRegistered() ? "Connected: ready" : "Not connected");
             }
             e.apply();
         } catch (Exception e) {

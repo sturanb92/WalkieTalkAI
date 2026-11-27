@@ -1,7 +1,7 @@
 package com.stuart.walkietalkie;
 
 /**
- * v2.06: the ONE walkie-marker grammar, shared by LinkClient and
+ * The ONE walkie-marker grammar, shared by LinkClient and
  * MainActivity (they used to keep private copies "in sync" by
  * comment), plus the partial-fragment hold from the 2026-11-04
  * design note.

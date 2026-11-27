@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Pebble walkie remote bridge (v2.03).
+ * Pebble walkie remote bridge.
  *
  * A tiny HTTP listener bound to 127.0.0.1 ONLY — nothing off the
  * phone can reach it. The Pebble watchapp's PebbleKit JS runs inside
@@ -108,7 +108,7 @@ public class PebbleBridge {
             }
             byte[] body = new byte[0];
             if (chunked) {
-                // v2.05: some HTTP clients send chunked bodies (no
+                // Some HTTP clients send chunked bodies (no
                 // Content-Length). Decode the chunks rather than
                 // reading an empty body.
                 ByteArrayOutputStream buf = new ByteArrayOutputStream();
@@ -183,7 +183,7 @@ public class PebbleBridge {
                 }
                 final LinkClient c = LinkHolder.client;
                 if (c == null || !c.isRegistered()) {
-                    LogStore.appendLine("Pebble bridge: text held — link not registered: \""
+                    LogStore.appendLine("Pebble bridge: text held: link not registered: \""
                             + abbrev(text) + "\"");
                     respond(s, 200, "{\"ok\":false,\"error\":\"link_down\"}");
                     return;

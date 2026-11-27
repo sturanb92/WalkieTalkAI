@@ -11,7 +11,7 @@ import java.io.FileNotFoundException;
 
 /**
  * Serves the shared log file (cacheDir/shared/walkie-log.txt) to the
- * share sheet (v1.26). This project builds without AndroidX, so a
+ * Share sheet. This project builds without AndroidX, so a
  * framework ContentProvider stands in for FileProvider: the share
  * intent grants read access to this provider's URIs only.
  */

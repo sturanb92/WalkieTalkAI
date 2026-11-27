@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
     Pairing pairing;
     SetupController controller;
     LinkClient linkClient;
-    // v1.66 (Console refinement, Palette ruling): console controls
+    // Console controls
     // are ROWS — dark strips, label left + state right — not stock
     // buttons. See makeRow().
     static class Row {
@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
         TextView label;
         TextView state;
     }
-    // v1.72: speech MODES replace the overlapping autospeak /
+    // Speech MODES replace the overlapping autospeak /
     // Shut-Up toggles (consolidated design, 2026-10-26 00:21).
     static final int MODE_FIREHOSE = 0;
     static final int MODE_PHRASES = 1;
@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
     Row rowProbeThread;
     Row rowPebbleBridge;
     Row rowRemoteBridge;
-    // v2.12: SETUP CHECKLIST rows (live state + deep links).
+    // SETUP CHECKLIST rows (live state + deep links).
     Row rowAgentName;
     LinearLayout cardDeepView;
     LinearLayout provBox;
@@ -151,17 +151,17 @@ public class MainActivity extends Activity {
     // session-targeted sends, per-thread speech mode.
     static final String HOME_THREAD = "__home__";
     android.widget.Button threadsButton;
-    /** v1.86: threadsShown now means a thread DETAIL is open on
+    /** ThreadsShown now means a thread DETAIL is open on
      *  the surface (the list lives in the drawer). */
     boolean threadsShown = false;
-    // v1.86 (Palette, Stuart-approved): the thread list is a
+    // The thread list is a
     // left SIDE DRAWER over the intact presence surface.
     android.widget.FrameLayout windowRoot;
     android.view.View drawerRoot;
     android.view.View drawerScrim;
     LinearLayout drawerPanel;
     android.view.View threadDot;
-    // v1.88 (Palette): the drawer's Home strip mirrors the live
+    // The drawer's Home strip mirrors the live
     // presence word + its state colour (captured in
     // refreshPresence); updated in place while the drawer is up.
     TextView homeStateView;
@@ -174,30 +174,30 @@ public class MainActivity extends Activity {
     android.view.View appChipRow;
     TextView threadsCardHeader;
     TextView threadFootHint;
-    // v1.90: the thread Talk button as a field — refreshPresence
+    // The thread Talk button as a field — refreshPresence
     // dresses it for the recording state.
     android.widget.Button threadTalkBtn;
     android.graphics.drawable.Drawable talkBtnIdleBg;
     android.graphics.drawable.Drawable talkBtnRecBg;
     boolean threadTalkRecShown = false;
-    // v1.90: jump-to-new — the transcript scroll as a field, the
+    // Jump-to-new — the transcript scroll as a field, the
     // oldest fresh block of the current render, and its pill.
     android.widget.ScrollView transcriptScroll;
     android.view.View firstNewBlock;
     TextView jumpNewPill;
-    // v1.91: short-screen compaction state (Palette's cover
+    // Short-screen compaction state (Palette's cover
     // ruling) + the state word's resting size, in px.
     boolean shortScreen = false;
-    /** v1.93: the WINDOW is short (a cover screen), as opposed
+    /** The WINDOW is short (a cover screen), as opposed
      * to shortScreen's flex-zone measure — the zone test misfires
      * with a thread open because the flexing threads card gets
      * subtracted as if it were fixed, so the thread-detail
      * survival rules key on this instead. */
     boolean shortWindow = false;
     float wordPxDefault = 0f;
-    static final String THREAD_FOOTER = "On-device transcript — what this app sent"
+    static final String THREAD_FOOTER = "On-device transcript: what this app sent"
             + " and heard, not a synced history.";
-    /** v1.80: tap-a-message timestamps — since v1.89 each
+    /** Tap-a-message timestamps — since v1.89 each
      *  transcript entry is its own view carrying its ts, so no
      *  offset map is needed. */
     LinearLayout transcriptBox;
@@ -226,7 +226,7 @@ public class MainActivity extends Activity {
     Row rowRepair;
     Row rowReset;
     android.view.View cardVoicesView;
-    // v1.95: console group registry — collapsible card bodies,
+    // Console group registry — collapsible card bodies,
     // their header state views, and the card→body map.
     final java.util.ArrayList<LinearLayout> groupBodies = new java.util.ArrayList<>();
     final java.util.ArrayList<TextView> groupStates = new java.util.ArrayList<>();
@@ -243,7 +243,7 @@ public class MainActivity extends Activity {
         @Override public void run() { attemptReconnect(); }
     };
     EditText chatField;
-    // v1.56 (Amendment A): the Talk bar is a gradient container
+    // The Talk bar is a gradient container
     // with two TextViews — a Button can't hold two text sizes.
     LinearLayout talkBar;
     TextView talkMainLabel;
@@ -273,18 +273,18 @@ public class MainActivity extends Activity {
     LinearLayout logTickerView;
     TextView logTickerText;
     LinearLayout trayBox;
-    // v1.56: the root IS the field (Amendment A catch 6), and
+    // The root IS the field (Amendment A catch 6), and
     // transient statuses fold into the sentence line (point b).
     LinearLayout mainRoot;
     volatile String transientStatus = "";
     volatile long transientSetMs = 0;
-    // v1.57 (Amendment B4): tray cells are BOXES (TextViews in
+    // Tray cells are BOXES (TextViews in
     // bordered containers), not stock Buttons.
     TextView trayRepeatButton;
     TextView traySpeakerButton;
     Runnable presenceTicker;
     volatile boolean linkConnected = false;
-    // v1.55 (spec alignment): the Presence ring + working state +
+    // The Presence ring + working state +
     // the console's own Shut Up row.
     android.widget.FrameLayout ringBox;
     android.view.View ringOuter;
@@ -320,10 +320,10 @@ public class MainActivity extends Activity {
     volatile long recDroppedBytes;
     volatile boolean recording = false;
     android.speech.tts.TextToSpeech localTts;
-    // v1.50: unique utterance IDs so SpeechFocus can track which
+    // Unique utterance IDs so SpeechFocus can track which
     // queued utterances are still in flight (see SpeechFocus).
     private int utteranceSeq = 0;
-    // v2.00: spoken self-introduction tracking (Echo's assessed
+    // Spoken self-introduction tracking (Echo's assessed
     // design, Stuart's go 2026-11-01). An intro ("Alli here",
     // "Echo here") fires at a reply read-out's set start when the
     // speaking session differs from the last spoken one, or after
@@ -349,14 +349,14 @@ public class MainActivity extends Activity {
     final ExecutorService net = Executors.newSingleThreadExecutor();
     final Handler ui = new Handler(Looper.getMainLooper());
 
-    // ---------- lifecycle / UI ----------
+    // lifecycle / UI
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("walkie", Context.MODE_PRIVATE);
         Th.load(prefs);
-        // v2.16: an install that already holds a token is an
+        // An install that already holds a token is an
         // established setup — the first-run wizard is not for
         // it, however many checklist rows read open (Stuart:
         // the checklist shouldn't come up if already set up).
@@ -369,7 +369,7 @@ public class MainActivity extends Activity {
         SpeechState.setSpeakerLabel(agentName());
         loadFonts();
         // The text/voice modality experiment button was removed in
-        // v1.22 — text mode is the only working reply path, so pin
+        // Text mode is the only working reply path, so pin
         // the preference to it (an old install could otherwise be
         // stuck on the broken voice mode with no way back).
         if (!"text".equals(prefs.getString("voice_modality", "text"))) {
@@ -400,13 +400,13 @@ public class MainActivity extends Activity {
             int seedMode = prefs.getBoolean("autospeak_main", true)
                     ? MODE_FIREHOSE : MODE_PHRASES;
             prefs.edit().putInt("speech_mode", seedMode).apply();
-            // v2.22: every mode change logs with its source — the
+            // Every mode change logs with its source — the
             // migration seed included, so the log holds the mode's
             // full history from first run.
             LogStore.appendLine("Migration: speech mode set to "
                     + modeName(seedMode) + " (from the old autospeak toggle).");
         }
-        // v1.72: this activity owns the live speech engines; the
+        // This activity owns the live speech engines; the
         // silence latch's hook stops them for any caller.
         SpeechState.setInterruptHook(new Runnable() {
             @Override public void run() { stopSpeechEngines(); }
@@ -433,7 +433,7 @@ public class MainActivity extends Activity {
             appVer = " · v" + getPackageManager()
                     .getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception ignored) {}
-        // v1.56 (Amendment A): single-line letter-spaced title —
+        // Single-line letter-spaced title —
         // a wrapped title is the one forbidden outcome.
         appTitleVer = appVer;
         title.setText(agentName().toUpperCase(java.util.Locale.US)
@@ -448,7 +448,7 @@ public class MainActivity extends Activity {
         root.addView(title);
         appTitleView = title;
 
-        // v1.66: setup lives in its own SETUP card (Stuart's
+        // Setup lives in its own SETUP card (Stuart's
         // exception: one-time needs stay) — rows, not buttons.
         rowSetupToggle = makeRow("Setup & info", new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { toggleSetup(); }
@@ -472,7 +472,7 @@ public class MainActivity extends Activity {
         setupBox.addView(idNodeRow.box);
 
         TextView tokLabel = new TextView(this);
-        tokLabel.setText("SDK token — from gadgets.muse.ai · stays on this phone");
+        tokLabel.setText("SDK token: from gadgets.muse.ai · stays on this phone");
         tokLabel.setTextSize(13);
         tokLabel.setTextColor(0xFF9AA3B5);
         if (fontTextMedium != null) tokLabel.setTypeface(fontTextMedium);
@@ -508,7 +508,7 @@ public class MainActivity extends Activity {
         });
         setupBox.addView(rowProbe.box);
 
-        // v1.31: re-pair mode — temporarily advertises as the gadget
+        // Re-pair mode — temporarily advertises as the gadget
         // so the Muse app can provision it again (the link's device
         // pairing died in Oct 2026 with 401s on fetch + refresh).
         rowRepair = makeRow("Re-pair gadget (3-min window)", new android.view.View.OnClickListener() {
@@ -516,7 +516,7 @@ public class MainActivity extends Activity {
         });
         setupBox.addView(rowRepair.box);
 
-        // v1.35: fresh identity — the S24 app connects but never
+        // Fresh identity — the S24 app connects but never
         // starts the handshake for the already-registered identity
         // (three silent ~11 s disconnects), so pair as a brand-new
         // gadget instead. Clears the saved identity MAC (the BLE
@@ -529,7 +529,7 @@ public class MainActivity extends Activity {
                         .setMessage("Clears the saved identity (" + bleName
                                 + " / " + nodeId + ") and the dead pairing record."
                                 + " Restart the app and it generates a brand-new"
-                                + " identity — then Re-pair to pair as a new gadget."
+                                + " identity. Then Re-pair to pair as a new gadget."
                                 + " The old identity can't be recovered, but its"
                                 + " server record is already dead (that's why the"
                                 + " link 401s).")
@@ -539,7 +539,7 @@ public class MainActivity extends Activity {
                                             android.content.DialogInterface d, int which) {
                                         prefs.edit().remove("mac")
                                                 .remove("pairing_record").apply();
-                                        log("** Gadget identity reset — restart the app"
+                                        log("** Gadget identity reset: restart the app"
                                                 + " for a brand-new identity, then Re-pair.");
                                     }
                                 })
@@ -548,7 +548,7 @@ public class MainActivity extends Activity {
             }
         });
         setupBox.addView(rowReset.box);
-        // v2.14: whose Muse this is — the name the app uses for
+        // Whose Muse this is — the name the app uses for
         // the user's own Muse (default "Muse").
         rowAgentName = makeRow("Muse's name", new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { showAgentNameDialog(); }
@@ -556,7 +556,7 @@ public class MainActivity extends Activity {
         setupBox.addView(rowAgentName.box);
         refreshAgentNameRow();
 
-        // v1.23: the BLE discovery test button and the advertising
+        // The BLE discovery test button and the advertising
         // code behind it are removed entirely — see the note at the
         // BLE pairing transport section below.
 
@@ -586,7 +586,7 @@ public class MainActivity extends Activity {
         });
         root.addView(speakerOverrideButton);
 
-        // v1.72: the old Shut-Up row is now the plainly-named
+        // The old Shut-Up row is now the plainly-named
         // route gate it always was underneath (v1.53 ruling: the
         // gate stays, the override is Stuart's manual option).
         // Name + state only, per his standing rule.
@@ -597,7 +597,7 @@ public class MainActivity extends Activity {
         refreshSpeakerOverrideButton();
         refreshTraySpeaker();
 
-        // v1.66: the per-chat voices explanatory paragraph is
+        // The per-chat voices explanatory paragraph is
         // deleted (over-explanation sweep); the card hides when
         // no side chats have been discovered.
         sideChatsBox = new android.widget.LinearLayout(this);
@@ -613,7 +613,7 @@ public class MainActivity extends Activity {
         refreshBtSignalButton();
 
         // (The Volume-key control settings button was removed in
-        // v1.21: its ON/OFF label was set once at startup and never
+        // Its ON/OFF label was set once at startup and never
         // refreshed after toggling the service in Android's settings,
         // and Stuart toggles the key service from Android's own
         // accessibility button anyway. The service itself is
@@ -635,7 +635,7 @@ public class MainActivity extends Activity {
         // BT Signal merge — on Android 13+ that silently suppresses the
         // "Alli Voice Mode ON" signal (and every other notification the
         // app posts). Ask once at startup when it is missing.
-        // v2.22: not on a fresh launch, though — while the first-run
+        // Not on a fresh launch, though — while the first-run
         // wizard is still pending, the wizard's Permissions step owns
         // this ask (one screen, in order); a startup dialog landing on
         // top of the wizard was the wrong surface. Established installs
@@ -710,7 +710,7 @@ public class MainActivity extends Activity {
         root.addView(rowPlayNote.box);
         rowEnabled(rowPlayNote, false);
 
-        // v1.66: the hardware-keys paragraph is now ONE row —
+        // The hardware-keys paragraph is now ONE row —
         // its only real fact (the key mapping) as label + state.
         rowHwKeys = makeRow("Hardware keys", null);
         rowHwKeys.state.setText("Vol ↓ talk · Vol ↑ repeat");
@@ -722,7 +722,7 @@ public class MainActivity extends Activity {
         });
         root.addView(rowShareLog.box);
 
-        // v2.04: the Pebble bridge token must be readable by the
+        // The Pebble bridge token must be readable by the
         // owner at setup time (it goes into the watchapp's settings
         // once). The row shows it; tapping copies it.
         rowPebbleBridge = makeRow("Pebble bridge token", new android.view.View.OnClickListener() {
@@ -741,7 +741,7 @@ public class MainActivity extends Activity {
         rowPebbleBridge.state.setTextSize(10);
         root.addView(rowPebbleBridge.box);
 
-        // v2.08: the OTHER direction's token — the Remote Bridge
+        // The OTHER direction's token — the Remote Bridge
         // companion's token, pasted here once, gates the walkie's
         // state emit to the companion (47811/bridge/walkie-status).
         // Tap pastes from the clipboard; the row shows set/unset,
@@ -765,18 +765,18 @@ public class MainActivity extends Activity {
                     return;
                 }
                 prefs.edit().putString(WatchStatusEmit.PREF_RB_TOKEN, v2).apply();
-                rowRemoteBridge.state.setText("set — tap to replace");
+                rowRemoteBridge.state.setText("set: tap to replace");
                 android.widget.Toast.makeText(MainActivity.this,
-                        "Remote Bridge token saved — watch face will mirror the walkie",
+                        "Remote Bridge token saved: watch face will mirror the walkie",
                         android.widget.Toast.LENGTH_SHORT).show();
                 log("Remote Bridge token pasted (watch status emit on).");
             }
         });
         rowRemoteBridge.state.setText(WatchStatusEmit.token(this).isEmpty()
-                ? "not set — tap to paste" : "set — tap to replace");
+                ? "not set: tap to paste" : "set: tap to replace");
         root.addView(rowRemoteBridge.box);
 
-        // v1.76: thread-send probe (chat-section Phase 0). Lands
+        // Thread-send probe (chat-section Phase 0). Lands
         // in DIAGNOSTICS via the reparent pass's else branch.
         rowProbeThread = makeRow("Probe: send to a thread", new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { showThreadProbePicker(); }
@@ -784,7 +784,7 @@ public class MainActivity extends Activity {
         rowProbeThread.state.setText("Test");
         root.addView(rowProbeThread.box);
 
-        // v1.66: "Share redacted report" REMOVED — dead since
+        // "Share redacted report" REMOVED — dead since
         // share-as-file became the standing rule (Palette agreed).
 
         rowLog = makeRow("Log", new android.view.View.OnClickListener() {
@@ -849,8 +849,10 @@ public class MainActivity extends Activity {
         ringInner.setLayoutParams(innerLp);
         ringBox.addView(ringInner);
         ringCore = new TextView(this);
-        ringCore.setText("🎤");
-        ringCore.setTextSize(30);
+        android.graphics.drawable.Drawable mic = getResources().getDrawable(R.drawable.ic_mic, null).mutate();
+        mic.setTint(Th.text);
+        ringCore.setCompoundDrawablesWithIntrinsicBounds(null, mic, null, null);
+        ringCore.setContentDescription("Hold to talk");
         ringCore.setGravity(android.view.Gravity.CENTER);
         int coreSize = (int) (ringSize * 0.5f);
         android.widget.FrameLayout.LayoutParams coreLp =
@@ -883,7 +885,7 @@ public class MainActivity extends Activity {
         stateSentenceView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         stateSentenceView.setLineSpacing(0, 1.25f);
         stateSentenceView.setPadding(dp(24), 0, dp(24), 0);
-        // v1.62 (Stuart): FIXED height — the mic/ring is the heart
+        // FIXED height — the mic/ring is the heart
         // of the screen and must never be pushed by text. The box
         // reserves line 1 + up to two line-2 lines; wording fills
         // or wraps inside it, nothing above it ever moves.
@@ -893,7 +895,7 @@ public class MainActivity extends Activity {
         stateSentenceView.setLayoutParams(sentLp);
         stateBlock.addView(stateSentenceView);
 
-        // v1.59 (Stuart): the whole presence area is a Talk surface
+        // The whole presence area is a Talk surface
         // too — the bar alone was too small a target. Same handler
         // and press/release/tap semantics; inert while the Console
         // is open (the block shrinks but stays visible there).
@@ -904,14 +906,14 @@ public class MainActivity extends Activity {
             }
         });
 
-        // v1.56: no separate status line (Amendment A point b) —
+        // No separate status line (Amendment A point b) —
         // setStatus() text folds into the sentence line via
         // refreshPresence(). statusView exists only as a legacy
         // sink for existing writers; it is never attached.
         statusView = new TextView(this);
         statusView.setText("Not connected");
 
-        // v1.61 (Stuart): the log ticker strip is GONE from the
+        // The log ticker strip is GONE from the
         // surface ("pointless"). The log itself still lives in the
         // Console's Diagnostics card. Fields stay declared (null)
         // for the guarded writers in appendLogUi/toggleSettings.
@@ -953,7 +955,7 @@ public class MainActivity extends Activity {
         settingsScroll.setLayoutParams(new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, 0, 3f));
 
-        // v1.64: an ImageView — the cog/✕ glyphs are rendered to
+        // An ImageView — the cog/✕ glyphs are rendered to
         // ink-sized bitmaps (see refreshCogIcon); as text they
         // kept clipping in the chip on the Flip's font stack.
         settingsButton = new android.widget.ImageView(this);
@@ -975,7 +977,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(android.view.View v) {
                 try {
                     startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    log("Opening Accessibility settings — \"Alli Walkie-Talkie keys\""
+                    log("Opening Accessibility settings: \"Alli Walkie-Talkie keys\""
                             + " under Installed apps decides whether the volume"
                             + " rocker runs the walkie or the volume.");
                 } catch (Exception e) {
@@ -994,7 +996,6 @@ public class MainActivity extends Activity {
         LinearLayout cardVoices = makeGroupCard("PER-CHAT VOICES");
         cardVoicesView = cardVoices;
         LinearLayout cardTalk = makeGroupCard("TALK & SEND");
-        // v2.14 (Stuart's layering + Palette's one-door ruling):
         // SETUP & SYSTEM is ONE door at the deep end of the
         // Console. Inside it, sub-headers — never sibling cards:
         // the setup checklist, then PROVISIONING (identity,
@@ -1008,7 +1009,7 @@ public class MainActivity extends Activity {
         provBox.setOrientation(LinearLayout.VERTICAL);
         diagBox = new LinearLayout(this);
         diagBox.setOrientation(LinearLayout.VERTICAL);
-        // v1.72: PHRASE BANK card — the bank is data (PhraseBank);
+        // PHRASE BANK card — the bank is data (PhraseBank);
         // rows test-speak entries, and Add phrase writes a new
         // entry to the runtime store without a rebuild.
         LinearLayout cardPhrases = makeGroupCard("PHRASE BANK");
@@ -1031,7 +1032,7 @@ public class MainActivity extends Activity {
         rowTheme.state.setText(Th.name() + " \u203a");
         settingsBox.addView(rowTheme.box, 0);
 
-        // v2.12: SETUP CHECKLIST — the first card a new user (or a
+        // SETUP CHECKLIST — the first card a new user (or a
         // phone change) meets. Every row carries live state, and a
         // tap deep-links to the exact system page that step needs,
         // so setup is a run of taps instead of a settings hunt.
@@ -1063,7 +1064,7 @@ public class MainActivity extends Activity {
                 try {
                     startActivity(new Intent(
                             android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    log("Opening Accessibility settings — turn ON \"Alli"
+                    log("Opening Accessibility settings: turn ON \"Alli"
                             + " Walkie-Talkie keys\" under Installed apps:"
                             + " Volume Down talks, Volume Up repeats.");
                 } catch (Exception e) {
@@ -1072,7 +1073,7 @@ public class MainActivity extends Activity {
             }
         });
         groupAdd(cardDeep, rowCheckKeys.box);
-        rowCheckBattery = makeRow("Battery — keep it alive",
+        rowCheckBattery = makeRow("Battery: keep it alive",
                 new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) {
                 try {
@@ -1122,7 +1123,7 @@ public class MainActivity extends Activity {
                             && mgr.isRequestPinAppWidgetSupported()) {
                         mgr.requestPinAppWidget(new android.content.ComponentName(
                                 MainActivity.this, WalkieWidget.class), null, null);
-                        log("Widget pin requested — confirm on the"
+                        log("Widget pin requested: confirm on the"
                                 + " launcher prompt to place it.");
                     } else {
                         log("This launcher cannot take a pin request:"
@@ -1146,7 +1147,7 @@ public class MainActivity extends Activity {
                     try {
                         startActivity(new Intent(android.provider.Settings
                                 .ACTION_ACCESSIBILITY_SETTINGS));
-                        log("Volume keys are OFF — turn ON \"Alli"
+                        log("Volume keys are OFF: turn ON \"Alli"
                                 + " Walkie-Talkie keys\" under Installed"
                                 + " apps first, then test.");
                     } catch (Exception e) {
@@ -1154,14 +1155,14 @@ public class MainActivity extends Activity {
                                 + e.getMessage());
                     }
                 } else {
-                    log("Keys are ON — press Volume Up now: the last"
+                    log("Keys are ON. Press Volume Up now: the last"
                             + " reply should repeat. Hold Volume Down"
                             + " to talk.");
                 }
             }
         });
         groupAdd(cardDeep, rowCheckTest.box);
-        // v2.14 (Stuart): the route questions — two choices about
+        // The route questions — two choices about
         // hearing replies, asked once during setup, living here.
         rowCheckSpeaker = makeRow("Speaker read-out", new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) {
@@ -1177,7 +1178,7 @@ public class MainActivity extends Activity {
                 prefs.edit().putBoolean("route_headphones_speak", !on)
                         .putBoolean("route_q_headphones_seen", true).apply();
                 log("Headphones read-out " + (!on ? "ON" : "OFF")
-                        + " — with it OFF, plugging in headphones no"
+                        + ": with it OFF, plugging in headphones no"
                         + " longer makes replies speak by itself; the"
                         + " car still counts, and speaker read-out"
                         + " still works.");
@@ -1189,7 +1190,7 @@ public class MainActivity extends Activity {
         rowCheckDismiss = makeRow("Set up later", new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) {
                 prefs.edit().putBoolean("setup_checklist_dismissed", true).apply();
-                log("Setup put away — it lives under Settings,"
+                log("Setup put away: it lives under Settings,"
                         + " SETUP & SYSTEM, whenever you want it.");
                 refreshChecklist();
             }
@@ -1202,7 +1203,7 @@ public class MainActivity extends Activity {
         groupAdd(cardDeep, diagBox);
         refreshChecklist();
 
-        // v2.19: Tokens leaves the tray (Amendment F); its check
+        // Tokens leaves the tray (Amendment F); its check
         // lives here in the Console instead — unlisted in the
         // pass below, so it lands in DIAGNOSTICS by the else
         // branch, beside the log rows.
@@ -1250,7 +1251,7 @@ public class MainActivity extends Activity {
             } else if (child == sideChatsBox) {
                 groupAdd(cardVoices, child);
             } else if (child == rowSetupToggle.box) {
-                // v1.95: the SETUP group's header is the toggle
+                // The SETUP group's header is the toggle
                 // now — the old Setup & info row is not attached.
             } else if (child == setupBox) {
                 // The group body gates it now, not the old toggle.
@@ -1260,7 +1261,7 @@ public class MainActivity extends Activity {
                 diagBox.addView(child);
             }
         }
-        // v2.19 (Stuart’s swap, Palette Amendment F): the
+        // The
         // speaker override takes the tray’s third seat as a
         // sibling cell — nothing floats, nothing sticks out.
         traySpeakerButton = new TextView(this);
@@ -1279,7 +1280,7 @@ public class MainActivity extends Activity {
         trayBox.addView(traySpeakerButton);
         refreshTraySpeaker();
 
-        // v1.57 (Amendment B1): the title owns row 1 alone; the
+        // The title owns row 1 alone; the
         // chips drop to their own right-aligned row at a uniform
         // 28dp. Settings is the COG — Stuart's standing rule
         // ("anytime we have settings it's a standard"), overriding
@@ -1298,7 +1299,7 @@ public class MainActivity extends Activity {
         styleChip(keyStateButton);
         styleChip(volumeButton);
         // Cog chip: the same pill the text chips wear, with the
-        // glyph as a centred image (v1.64).
+        // Glyph as a centred image.
         android.graphics.drawable.GradientDrawable cogBg =
                 new android.graphics.drawable.GradientDrawable();
         cogBg.setColor(0x1AFFFFFF);
@@ -1309,7 +1310,7 @@ public class MainActivity extends Activity {
         settingsButton.setScaleType(
                 android.widget.ImageView.ScaleType.CENTER_INSIDE);
         refreshCogIcon();
-        // v1.65: chip heights WRAP (28dp floor via minimum height
+        // Chip heights WRAP (28dp floor via minimum height
         // in styleChip / below) instead of fixed 28dp — on the
         // Flip the chip WORDS clipped slightly (system font scale
         // inflates sp text; a fixed dp box can't follow). Chips
@@ -1323,10 +1324,10 @@ public class MainActivity extends Activity {
         chipLp2.setMargins(dp(6), 0, 0, 0);
         volumeButton.setLayoutParams(chipLp2);
         chipRow.addView(volumeButton);
-        // v1.77: THREADS chip — same quiet pill as the others,
+        // THREADS chip — same quiet pill as the others,
         // immediately left of the cog.
         threadsButton = new android.widget.Button(this);
-        // Palette (v1.78): the chip row speaks caps — THREADS.
+        // Palette: the chip row speaks caps — THREADS.
         threadsButton.setText("THREADS");
         styleChip(threadsButton);
         threadsButton.setOnClickListener(new android.view.View.OnClickListener() {
@@ -1336,7 +1337,7 @@ public class MainActivity extends Activity {
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         chipLpT.setMargins(dp(6), 0, 0, 0);
         threadsButton.setMinimumHeight(dp(28));
-        // v1.86 (Palette): unseen replies while the drawer is
+        // Unseen replies while the drawer is
         // closed = one violet dot on the chip. A dot, not a
         // count — glanceable, no arithmetic.
         android.widget.FrameLayout threadsChipWrap =
@@ -1367,7 +1368,7 @@ public class MainActivity extends Activity {
         chipRow.addView(settingsButton);
 
         setTalkStyle(0);
-        // v1.62 (Stuart): the Talk bar is GONE — press-anywhere
+        // The Talk bar is GONE — press-anywhere
         // won, a button no longer makes sense. In its place, one
         // quiet caption line so the gesture stays discoverable.
         // talkBar itself is still built (unattached); setTalkStyle
@@ -1387,42 +1388,42 @@ public class MainActivity extends Activity {
         mainRoot.addView(talkHint);
         mainRoot.addView(settingsScroll);
 
-        // v1.77: the THREADS card — thread list + thread view,
+        // The THREADS card — thread list + thread view,
         // built once, toggled by the Threads chip. The list and
         // detail swap inside the one card.
         threadsCard = makeCard("THREADS");
         threadsCard.setVisibility(android.view.View.GONE);
         threadsCardHeader = (TextView) threadsCard.getChildAt(0);
-        // v1.86: the card is the DETAIL container only now — the
+        // The card is the DETAIL container only now — the
         // list (and its header) lives in the drawer.
         threadsCardHeader.setVisibility(android.view.View.GONE);
-        // Palette (v1.80): the thread view is reading matter — its
+        // Palette: the thread view is reading matter — its
         // card ground steps DOWN toward the field (~#1D1433) so
         // contrast comes from both directions.
         android.graphics.drawable.GradientDrawable threadCardBg =
                 new android.graphics.drawable.GradientDrawable();
-        threadCardBg.setColor(0xFF1D1433);
+        threadCardBg.setColor(Th.mix(Th.bg, Th.card, 0.4f)); // follows the theme (was fixed purple)
         threadCardBg.setCornerRadius(dp(14));
         threadsCard.setBackground(threadCardBg);
         threadsListBox = new LinearLayout(this);
         threadsListBox.setOrientation(LinearLayout.VERTICAL);
-        // v1.86: parented into the drawer's scroll area below,
+        // Parented into the drawer's scroll area below,
         // not the surface card.
         threadDetailBox = new LinearLayout(this);
         threadDetailBox.setOrientation(LinearLayout.VERTICAL);
         threadDetailBox.setVisibility(android.view.View.GONE);
-        // v1.88: the detail fills the card (its transcript is
+        // The detail fills the card (its transcript is
         // the flexing zone inside it).
         threadDetailBox.setLayoutParams(new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, 0, 1f));
         threadsCard.addView(threadDetailBox);
-        // v1.86 (Palette): the slim row's back affordance OPENS
+        // The slim row's back affordance OPENS
         // the drawer — switching threads from inside one is one
         // gesture, never back-out-then-in.
         Row backRow = makeRow("‹ Threads", new android.view.View.OnClickListener() {
             @Override public void onClick(android.view.View v) { openDrawer(); }
         });
-        // v1.80 (Palette): in a thread, this slim row is the WHOLE
+        // In a thread, this slim row is the WHOLE
         // chrome — back on the left, the cog on the right; the app
         // title, chips and card header hide (applyThreadChrome).
         LinearLayout slimRow = new LinearLayout(this);
@@ -1431,7 +1432,7 @@ public class MainActivity extends Activity {
         backRow.box.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LayoutParams.WRAP_CONTENT, 1f));
         slimRow.addView(backRow.box);
-        // v1.88 (Palette): the Home pill — a named one-tap exit
+        // The Home pill — a named one-tap exit
         // from inside any thread, between the Threads strip and
         // the cog, same height and dress as the cog pill.
         TextView homePill = new TextView(this);
@@ -1479,7 +1480,7 @@ public class MainActivity extends Activity {
         slimCog.setMinimumHeight(dp(28));
         slimRow.addView(slimCog);
         threadDetailBox.addView(slimRow);
-        // v1.93 (Stuart, thread focus): the title and the speech
+        // The title and the speech
         // mode share ONE slim line — name left, mode right, and
         // tapping the mode cycles it as the old full row did.
         // Two stacked blocks were chrome the transcript needed.
@@ -1504,11 +1505,11 @@ public class MainActivity extends Activity {
         });
         threadHeadRow.addView(threadModeText);
         threadDetailBox.addView(threadHeadRow);
-        // v1.89 (Stuart): the transcript is a column of ENTRY
+        // The transcript is a column of ENTRY
         // BLOCKS, one view per message — a fresh (unseen) entry
         // wears a bright frame around its whole block, not just
         // the NEW label, and tapping any block still shows its
-        // timestamp in the footer (v1.80). Palette's reading
+        // Timestamp in the footer. Palette's reading
         // register (Manrope 500, 16sp, 1.3) lives on each block.
         transcriptBox = new LinearLayout(this);
         transcriptBox.setOrientation(LinearLayout.VERTICAL);
@@ -1527,7 +1528,7 @@ public class MainActivity extends Activity {
                         updateJumpPill();
                     }
                 });
-        // v1.90 (Stuart): the transcript wraps in a frame so the
+        // The transcript wraps in a frame so the
         // Jump-to-new pill can float over its bottom-right. The
         // wrap carries the v1.88 flex (the transcript IS the
         // flexing zone — with adjustResize it takes the space
@@ -1544,7 +1545,7 @@ public class MainActivity extends Activity {
         if (fontTextSemi != null) jumpNewPill.setTypeface(fontTextSemi);
         android.graphics.drawable.GradientDrawable jumpBg =
                 new android.graphics.drawable.GradientDrawable();
-        jumpBg.setColor(0xFF6D28D9);
+        jumpBg.setColor(Th.mix(Th.hero, 0xFF000000, 0.15f));
         jumpBg.setStroke(dp(1), Th.accent);
         jumpBg.setCornerRadius(dp(99));
         jumpNewPill.setBackground(jumpBg);
@@ -1575,7 +1576,7 @@ public class MainActivity extends Activity {
         if (fontText != null) threadInput.setTypeface(fontText);
         threadInput.setSingleLine(false);
         threadInput.setMaxLines(3);
-        // v1.79 (Stuart): Enter SENDS; Alt/Shift+Enter is the
+        // Enter SENDS; Alt/Shift+Enter is the
         // line break (chat convention, not the reverse).
         threadInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
         threadInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
@@ -1605,7 +1606,7 @@ public class MainActivity extends Activity {
         threadInput.setPadding(dp(10), dp(8), dp(10), dp(8));
         android.graphics.drawable.GradientDrawable inputBg =
                 new android.graphics.drawable.GradientDrawable();
-        inputBg.setColor(0xFF241D38);
+        inputBg.setColor(Th.card);
         inputBg.setStroke(dp(1), Th.accent);
         inputBg.setCornerRadius(dp(10));
         threadInput.setBackground(inputBg);
@@ -1614,7 +1615,7 @@ public class MainActivity extends Activity {
         inputLp.setMargins(0, dp(8), 0, dp(4));
         threadInput.setLayoutParams(inputLp);
         threadDetailBox.addView(threadInput);
-        // v1.93: no Send row — Enter has sent since v1.79; the
+        // No Send row — Enter has sent since v1.79; the
         // row was chrome standing between the transcript and
         // the Talk button.
         threadTalkBtn = new android.widget.Button(this);
@@ -1622,28 +1623,28 @@ public class MainActivity extends Activity {
         threadTalkBtn.setTextSize(14);
         threadTalkBtn.setTextColor(0xFFFFFFFF);
         if (fontTextSemi != null) threadTalkBtn.setTypeface(fontTextSemi);
-        // Palette (v1.78): every Talk surface is the same object —
+        // Palette: every Talk surface is the same object —
         // the widget hero's gradient + hairline, not a flat fill.
         android.graphics.drawable.GradientDrawable talkBg =
                 new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                        new int[]{0xFF8B5CF6, 0xFF6D28D9});
+                        new int[]{Th.mix(Th.hero, 0xFFFFFFFF, 0.15f), Th.mix(Th.hero, 0xFF000000, 0.15f)});
         talkBg.setStroke(dp(1), Th.accent);
         talkBg.setCornerRadius(dp(12));
-        // v1.85 (Palette, rendering hygiene): a faint cog ghosted
+        // A faint cog ghosted
         // onto the bar's left edge in Stuart's Flip shots — the
         // bar now stands on a solid underlay and draws ELEVATED
         // above the card's other content, and the card chain
         // clips explicitly, so nothing can bleed onto it.
         android.graphics.drawable.GradientDrawable talkUnder =
                 new android.graphics.drawable.GradientDrawable();
-        talkUnder.setColor(0xFF171126);
+        talkUnder.setColor(Th.bg);
         talkUnder.setCornerRadius(dp(12));
         talkBtnIdleBg = new android.graphics.drawable.LayerDrawable(
                 new android.graphics.drawable.Drawable[]{talkUnder, talkBg});
         threadTalkBtn.setBackground(talkBtnIdleBg);
         threadTalkBtn.setElevation(dp(2));
-        // v1.90 (Stuart): the RECORDING dress — the presence
+        // The RECORDING dress — the presence
         // reds, swapped in by refreshPresence while recording,
         // so the thing under his thumb says what it is doing.
         android.graphics.drawable.GradientDrawable recUnder =
@@ -1669,7 +1670,7 @@ public class MainActivity extends Activity {
                 if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
                     if (!recording) {
                         startRecording(true);
-                        // v1.90: a tick he can feel — the press
+                        // A tick he can feel — the press
                         // registers even with his thumb over the
                         // button and his eyes elsewhere.
                         buzz(25);
@@ -1704,14 +1705,14 @@ public class MainActivity extends Activity {
             mainRoot.setPadding(12, 12, 12, 12);
             title.setTextSize(12);
             if (stateWordView != null) stateWordView.setTextSize(26);
-            // v1.56: the ring self-scales (47% of width); the Talk
+            // The ring self-scales (47% of width); the Talk
             // bar drops to the small-display height (spec §6 ~80dp).
             if (talkBar != null && talkBar.getLayoutParams() != null) {
                 talkBar.getLayoutParams().height = dp(84);
             }
             log("Small/cover display layout active (" + wDp + "x" + hDp + " dp).");
         }
-        // v1.59: one code path for tray cell heights — all three
+        // One code path for tray cell heights — all three
         // cells share edges exactly, and font padding (Inter's is
         // generous, worse across two mixed-size lines) is excluded
         // so the two-line Shut-Up cell can't ride short.
@@ -1729,7 +1730,7 @@ public class MainActivity extends Activity {
         refreshPhraseUi();
         refreshModeUi();
 
-        // v1.86 (Palette, Stuart-approved): the SIDE DRAWER.
+        // The SIDE DRAWER.
         // windowRoot layers over mainRoot: a left-edge swipe
         // strip, then the drawer (scrim + panel) above all. The
         // presence surface stays intact underneath — the list
@@ -1760,7 +1761,7 @@ public class MainActivity extends Activity {
             }
         });
         windowRoot.addView(edgeStrip);
-        // v2.18 (Stuart’s ruling, Palette Amendment E): the
+        // The
         // speaker float is gone entirely — he rejected every
         // seat. The SPEECH row in the Console carries the
         // speaker_override pref alone.
@@ -1781,7 +1782,7 @@ public class MainActivity extends Activity {
         panelRow.setOrientation(LinearLayout.HORIZONTAL);
         android.graphics.drawable.GradientDrawable panelBg =
                 new android.graphics.drawable.GradientDrawable();
-        panelBg.setColor(0xFF1D1433);
+        panelBg.setColor(Th.mix(Th.bg, Th.card, 0.4f));
         panelRow.setBackground(panelBg);
         android.widget.FrameLayout.LayoutParams panelLp =
                 new android.widget.FrameLayout.LayoutParams(
@@ -1801,11 +1802,11 @@ public class MainActivity extends Activity {
         drawerTitle.setTextSize(12);
         drawerTitle.setLetterSpacing(0.14f);
         drawerTitle.setTypeface(null, android.graphics.Typeface.BOLD);
-        drawerTitle.setTextColor(0xFFD1C4E9);
+        drawerTitle.setTextColor(Th.accent);
         drawerTitle.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LayoutParams.WRAP_CONTENT, 1f));
         drawerHead.addView(drawerTitle);
-        // v1.88 (Palette): the header is THREADS alone again —
+        // The header is THREADS alone again —
         // the v1.87 "Close thread" words are RETIRED. Exits are
         // the Home strip (drawer) and the Home pill (detail);
         // a third wording in the header competed with them.
@@ -1839,8 +1840,9 @@ public class MainActivity extends Activity {
         ((android.widget.FrameLayout) drawerRoot).addView(drawerPanel);
         windowRoot.addView(drawerRoot);
         setContentView(windowRoot);
+        TouchKit.install(windowRoot, dp(48)); // press ripple + 48 dp touch area on every tappable view
 
-        // v1.54: 1 Hz presence refresh — the state field follows
+        // 1 Hz presence refresh — the state field follows
         // recording / speaking / link / route without every producer
         // having to know about it.
         presenceTicker = new Runnable() {
@@ -1850,7 +1852,7 @@ public class MainActivity extends Activity {
             }
         };
         ui.post(presenceTicker);
-        // v2.16 (Stuart): first run is a full-screen wizard —
+        // First run is a full-screen wizard —
         // one step on screen at a time, Next for the next —
         // and only for an install that is not already set up.
         buildWizard();
@@ -1860,7 +1862,7 @@ public class MainActivity extends Activity {
             openWizard(prefs.getInt("wizard_resume_step", 0));
         }
 
-        // v1.58: Inter across the whole Console (Amendment C).
+        // Inter across the whole Console (Amendment C).
         applyFontsToTree(settingsScroll);
 
         pairing = new Pairing(nodeId, identityMac, "1.0", new java.util.function.Supplier<String>() {
@@ -1872,15 +1874,15 @@ public class MainActivity extends Activity {
         if (lastVoiceFile.exists()) rowEnabled(rowPlayNote, true);
         log("Identity ready: " + bleName + " / " + nodeId);
         if (LogStore.readCrash() != null) {
-            log("⚠ A crash was recorded on an earlier run — its stack trace"
+            log("⚠ A crash was recorded on an earlier run: its stack trace"
                     + " tops the Share log file.");
         }
         if (prefs.getBoolean("auto_connect", false)) {
-            log("Auto-connect is ON — connecting the link…");
+            log("Auto-connect is ON: connecting the link…");
             connectLink();
         }
         maybeAssistRecord(getIntent());
-        // v1.91 (Palette's cover-screen ruling): the compaction
+        // The compaction
         // threshold measures the FLEX ZONE, not the device — the
         // height left for the presence block once the visible
         // fixed siblings (title, chips, tray, talk bar, hint)
@@ -1917,7 +1919,7 @@ public class MainActivity extends Activity {
                     shortScreen = ns;
                     applyPresenceLayout();
                 }
-                // v1.93: window-height signal for the thread
+                // Window-height signal for the thread
                 // rules (see the shortWindow field note). A risen
                 // keyboard shrinks the window too, but stays above
                 // this line on the inner screen — and the input
@@ -1931,7 +1933,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** v1.81 (assistant capability #1, Stuart's pick): an
+    /** An
      *  assistant invocation carries assist_record — land already
      *  talking, in toggle mode (tap to send). The extra is
      *  consumed so a recreate never re-fires it. Lock-screen
@@ -1948,7 +1950,7 @@ public class MainActivity extends Activity {
         ui.postDelayed(new Runnable() {
             @Override public void run() {
                 if (!recording) {
-                    log("Assistant invocation — recording.");
+                    log("Assistant invocation: recording.");
                     startRecording(false);
                 }
             }
@@ -1962,7 +1964,7 @@ public class MainActivity extends Activity {
         maybeAssistRecord(intent);
     }
 
-    /** Skill XP announcements (v2.02): the AnnounceProvider queues
+    /** Skill XP announcements: the AnnounceProvider queues
      *  them (package-checked there); this receiver + onResume drain
      *  the queue through the governed phrase path. */
     private final android.content.BroadcastReceiver announceReceiver =
@@ -2017,7 +2019,7 @@ public class MainActivity extends Activity {
                     PhraseSounds.play(this, e.sfx);
                     log("Skill XP sound: " + e.sfx + " (" + family + ").");
                 } else {
-                    log("Skill XP sound held — Shut up mode.");
+                    log("Skill XP sound held. Shut up mode.");
                 }
             }
             speakPhraseText(text, false, "Skill XP announcement");
@@ -2086,7 +2088,7 @@ public class MainActivity extends Activity {
             }
         }
         if (ids.isEmpty()) {
-            log("PROBE: no side chats in the registry yet — nothing to target.");
+            log("PROBE: no side chats in the registry yet: nothing to target.");
             return;
         }
         new android.app.AlertDialog.Builder(this)
@@ -2102,7 +2104,7 @@ public class MainActivity extends Activity {
 
     void runThreadProbe(final String sessionId, final String title) {
         if (linkClient == null) {
-            log("PROBE: not connected — connect the link first.");
+            log("PROBE: not connected: connect the link first.");
             return;
         }
         log("PROBE: sending a labelled test message addressed to thread '"
@@ -2122,7 +2124,7 @@ public class MainActivity extends Activity {
     void shareLogFile() {
         try {
             StringBuilder sb = new StringBuilder();
-            sb.append("Alli Walkie-Talkie log — shared ").append(LogStore.stamp()).append("\n");
+            sb.append("Alli Walkie-Talkie log: shared ").append(LogStore.stamp()).append("\n");
             sb.append("App: ").append(LogStore.version(this)).append("\n\n");
             String crash = LogStore.readCrash();
             if (crash != null) {
@@ -2161,7 +2163,7 @@ public class MainActivity extends Activity {
 
     /**
      * Also drop the shared log into the phone's Downloads folder
-     * (v1.27), where any attachment picker can reach it — the app's
+     *, where any attachment picker can reach it — the app's
      * own copies live in private storage no picker can browse.
      * Replaces any previous walkie-log.txt there. MediaStore needs
      * no permission on Android 10+.
@@ -2182,13 +2184,13 @@ public class MainActivity extends Activity {
             java.io.OutputStream out = cr.openOutputStream(uri);
             out.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             out.close();
-            log("Log also saved to Downloads/walkie-log.txt — attachable from any file picker.");
+            log("Log also saved to Downloads/walkie-log.txt: attachable from any file picker.");
         } catch (Exception e) {
             log("Downloads save failed: " + e.getMessage());
         }
     }
 
-    // ---------- Stage 3 link ----------
+    // Stage 3 link
 
     void toggleLink() {
         if (linkClient != null) disconnectLink();
@@ -2219,7 +2221,7 @@ public class MainActivity extends Activity {
     void connectLink() {
         if (linkClient != null) return;
         if (prefs.getString("pairing_record", "").isEmpty()) {
-            log("No pairing record saved — run the Stage 2 pairing first.");
+            log("No pairing record saved: run the Stage 2 pairing first.");
             return;
         }
         linkWanted = true;
@@ -2252,8 +2254,8 @@ public class MainActivity extends Activity {
                         talkBar.setEnabled(true);
                         setConnectState(true);
                         linkConnected = true;
-                        if (statusView != null) statusView.setText("Connected — ready");
-                        WalkieWidget.setStatus(MainActivity.this, "● Connected — ready");
+                        if (statusView != null) statusView.setText("Connected: ready");
+                        WalkieWidget.setStatus(MainActivity.this, "● Connected: ready");
                         WalkieWidget.setRouteLine(MainActivity.this, widgetRouteLine());
                     }
                 });
@@ -2282,10 +2284,10 @@ public class MainActivity extends Activity {
                 if (gen == linkGeneration) {
                     lastReplyMp3Path = mp3Path;
                     persistLastReply();
-                    // v1.72: server TTS is chat speech — modes +
+                    // Server TTS is chat speech — modes +
                     // the silence latch govern it like any reply.
                     if (chatSpeechAllowed()) playMp3(mp3Path);
-                    else log("Server reply audio held — speech mode is "
+                    else log("Server reply audio held: speech mode is "
                             + modeName(speechMode()) + ".");
                 }
             }
@@ -2303,7 +2305,7 @@ public class MainActivity extends Activity {
             }
             @Override public String onBoundReply(String messageId, String replyText) {
                 if (gen != linkGeneration) return replyText;
-                // v1.75: the marker pass on the conversational path
+                // The marker pass on the conversational path
                 // — same order as the external/side handlers (bank
                 // writes apply + strip, a phrase/say marker consumes
                 // the reply, sfx markers strip + play). Main-chat
@@ -2313,14 +2315,14 @@ public class MainActivity extends Activity {
                 String text = applyBankMarkers(replyText);
                 if (handlePhraseMarker(text)) return null;
                 String out = stripSfxMarkers(text);
-                // v1.77: bound replies are main-chat replies — the
+                // Bound replies are main-chat replies — the
                 // home thread's transcript grows by message id.
                 transcriptAppend(HOME_THREAD, "alli", out, messageId);
                 return out;
             }
             @Override public void onSpeakInterrupt() {
                 if (gen == linkGeneration) {
-                    log("Marker arrived mid-reply — stopping the spoken chunks.");
+                    log("Marker arrived mid-reply: stopping the spoken chunks.");
                     stopSpeechEngines();
                 }
             }
@@ -2333,14 +2335,14 @@ public class MainActivity extends Activity {
             @Override public void onAgentStatus(String activity) {
                 // v1.46 widget thinking status: mirror agent activity on
                 // the widget; "online" means idle, so revert to ready.
-                // v1.47: bare activity only, no "Alli: " prefix (Stuart
+                // Bare activity only, no "Alli: " prefix (Stuart
                 // 11:19, live feedback on v1.46).
                 if (gen == linkGeneration) {
-                    // v1.55: the activity feeds the Presence WORKING
+                    // The activity feeds the Presence WORKING
                     // state word as well as the widget status line.
                     if ("online".equals(activity)) {
                         agentActivity = "";
-                        WalkieWidget.setStatus(getApplicationContext(), "● Connected — ready");
+                        WalkieWidget.setStatus(getApplicationContext(), "● Connected: ready");
                         WalkieWidget.setRouteLine(getApplicationContext(), widgetRouteLine());
                     } else {
                         agentActivity = activity;
@@ -2355,7 +2357,7 @@ public class MainActivity extends Activity {
                 // must not become the repeatable last reply.
                 if (gen == linkGeneration) ui.post(new Runnable() {
                     @Override public void run() {
-                        // v1.72: "over" is chat speech — Firehose only.
+                        // "over" is chat speech — Firehose only.
                         if (gen == linkGeneration && chatSpeechAllowed()) {
                             speakWithMode("over", false);
                         }
@@ -2367,7 +2369,7 @@ public class MainActivity extends Activity {
         linkClient.connectAsync();
     }
 
-    // ---------- auto-connect / keep-alive / reconnect ----------
+    // auto-connect / keep-alive / reconnect
 
     void refreshAutoConnectButton() {
         boolean on = prefs.getBoolean("auto_connect", false);
@@ -2379,7 +2381,7 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean("auto_connect", on).apply();
         refreshAutoConnectButton();
         if (on) {
-            log("Auto-connect ON — the link connects at launch, stays up in the"
+            log("Auto-connect ON: the link connects at launch, stays up in the"
                     + " background, and retries a few times if it drops.");
             if (linkClient == null) connectLink();
         } else {
@@ -2388,9 +2390,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------- autospeak: replies to main-app messages ----------
+    // autospeak: replies to main-app messages
 
-    // ---------- v1.72 speech modes ----------
+    // v1.72 speech modes
 
     int speechMode() {
         int m = prefs.getInt("speech_mode", MODE_PHRASES);
@@ -2418,7 +2420,7 @@ public class MainActivity extends Activity {
                 speakerOverrideButton.setTypeface(fontTextSemi);
             }
             speakerOverrideButton.setText("Mode: " + modeName(m));
-            // Mode ladder (v2.23): Echo's mode-colour spec
+            // Mode ladder: Echo's mode-colour spec
             // (her register letter G) as answered by Palette's
             // Amendments H + I in her ruling file
             // (walkie-mockups/WALKIE-V214-THEME-GLYPH-CONSOLE-
@@ -2458,10 +2460,10 @@ public class MainActivity extends Activity {
             SpeechState.clearSilence();
         }
         log("In-app: speech mode: " + modeName(m) + (m == MODE_FIREHOSE
-                ? " — chat replies read aloud (route gate applies)."
+                ? ": chat replies read aloud (route gate applies)."
                 : m == MODE_PHRASES
-                    ? " — chat silent; " + agentName() + "'s triggered phrases speak."
-                    : " — nothing speaks, except the summons knocks."));
+                    ? ": chat silent; " + agentName() + "'s triggered phrases speak."
+                    : ": nothing speaks, except the summons knocks."));
         refreshModeUi();
         WalkieWidget.setRouteLine(this, widgetRouteLine());
     }
@@ -2473,9 +2475,9 @@ public class MainActivity extends Activity {
         return speechMode() == MODE_FIREHOSE && !SpeechState.isMuted();
     }
 
-    // ---------- speaker override: read aloud without a BT/wired route (v1.53) ----------
+    // Speaker override: read aloud without a BT/wired route
 
-    /** v2.19 (Palette Amendment F): the tray’s speaker cell
+    /** The tray’s speaker cell
      *  — one centred group: glyph + "Speaker · ON/OFF". ON =
      *  amber glyph with waves and an amber state word; OFF =
      *  the bare glyph dimmed, the whole group quiet. Never a
@@ -2521,7 +2523,7 @@ public class MainActivity extends Activity {
     }
 
     void refreshSpeakerOverrideButton() {
-        // v1.72: this refreshes only the Console's Speaker
+        // This refreshes only the Console's Speaker
         // override row (the Firehose route gate). The tray cell
         // shows the speech MODE now (refreshModeUi). Name + state
         // only; amber marks the loud state (override on).
@@ -2541,7 +2543,7 @@ public class MainActivity extends Activity {
         refreshPresence();
     }
 
-    // ---------- v1.54 W3/W1 surface helpers (Palette design) ----------
+    // v1.54 W3/W1 surface helpers (Palette design)
 
     /** v1.66 console row: dark strip, label LEFT (Manrope 500,
      *  15sp), state/value RIGHT (Manrope 600) — Palette's row
@@ -2622,12 +2624,12 @@ public class MainActivity extends Activity {
         h.setTextSize(12);
         h.setLetterSpacing(0.14f);
         h.setTypeface(null, android.graphics.Typeface.BOLD);
-        h.setTextColor(0xFFD1C4E9);
+        h.setTextColor(Th.accent);
         card.addView(h);
         return card;
     }
 
-    /** v1.95 (Stuart): a Console GROUP — a card whose header is a
+    /** A Console GROUP — a card whose header is a
      *  toggle. The body starts collapsed and every Console open
      *  resets all groups to collapsed (collapseAllGroups), so
      *  settings opens as a short list of headers, never the whole
@@ -2654,7 +2656,7 @@ public class MainActivity extends Activity {
         h.setTextSize(12);
         h.setLetterSpacing(0.14f);
         h.setTypeface(null, android.graphics.Typeface.BOLD);
-        h.setTextColor(0xFFD1C4E9);
+        h.setTextColor(Th.accent);
         h.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LayoutParams.WRAP_CONTENT, 1f));
         head.addView(h);
@@ -2683,13 +2685,13 @@ public class MainActivity extends Activity {
         return card;
     }
 
-    /** v1.95: route a control into a group's body. */
+    /** Route a control into a group's body. */
     void groupAdd(LinearLayout card, android.view.View child) {
         LinearLayout body = groupBodyOf.get(card);
         if (body != null) body.addView(child); else card.addView(child);
     }
 
-    /** v1.95: every Console open starts from the calm state. */
+    /** Every Console open starts from the calm state. */
     void collapseAllGroups() {
         for (int i = 0; i < groupBodies.size(); i++) {
             groupBodies.get(i).setVisibility(android.view.View.GONE);
@@ -2725,7 +2727,7 @@ public class MainActivity extends Activity {
                 + (willSpeak ? " · replies will speak" : " · replies stay silent");
     }
 
-    /** v1.58 (Amendment C): bundle-loaded typefaces. */
+    /** Bundle-loaded typefaces. */
     void loadFonts() {
         try {
             android.content.res.AssetManager am = getAssets();
@@ -2753,7 +2755,7 @@ public class MainActivity extends Activity {
         if (v instanceof TextView) {
             TextView t = (TextView) v;
             if ("keep".equals(t.getTag())) {
-                // v1.66: console row texts keep their 500/600 weights.
+                // Console row texts keep their 500/600 weights.
             } else if (t == logView) {
                 if (fontMono != null) t.setTypeface(fontMono);
             } else if (fontText != null) {
@@ -2781,7 +2783,7 @@ public class MainActivity extends Activity {
     }
 
     /** Slim text chip styling for the header controls (point a). */
-    /** v1.64: render a glyph to a bitmap sized by its TRUE ink
+    /** Render a glyph to a bitmap sized by its TRUE ink
      *  bounds (plus padding). A text glyph inside the 28dp chip
      *  clipped on the Flip's font stack across three attempts —
      *  an image sized to the ink cannot clip, on any device. */
@@ -2857,7 +2859,7 @@ public class MainActivity extends Activity {
      * the sentence while active (point b). Priority: Recording >
      * Speaking > Working > Ready/Offline. Presentation only.
      */
-    /** v1.90: short haptic tick (PTT convention — the press
+    /** Short haptic tick (PTT convention — the press
      *  registers in the hand, not just on screen). */
     void buzz(long ms) {
         try {
@@ -2867,7 +2869,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
-    /** v1.90 (Stuart): the thread Talk button wears the
+    /** The thread Talk button wears the
      *  recording state — red dress + "LISTENING — RELEASE TO
      *  SEND" — driven from refreshPresence so every recording
      *  path (button, volume keys) dresses it the same. */
@@ -2876,7 +2878,7 @@ public class MainActivity extends Activity {
         threadTalkRecShown = rec;
         threadTalkBtn.setBackground(rec ? talkBtnRecBg : talkBtnIdleBg);
         threadTalkBtn.setText(rec
-                ? "LISTENING — RELEASE TO SEND" : "HOLD TO TALK");
+                ? "LISTENING. RELEASE TO SEND" : "HOLD TO TALK");
     }
 
     void refreshPresence() {
@@ -2903,10 +2905,10 @@ public class MainActivity extends Activity {
         String line2 = "";
         if (speechModeNow == MODE_PHRASES) {
             line1 = "Connected · " + routeLabel(routed) + " route";
-            line2 = "Chat silent — phrases will speak";
+            line2 = "Chat silent: phrases will speak";
         } else if (speechModeNow == MODE_SHUTUP) {
             line1 = "Connected · " + routeLabel(routed) + " route";
-            line2 = "Silent — only a summons knocks";
+            line2 = "Silent: only a summons knocks";
         } else if (routed || override) {
             line1 = "Connected · " + routeLabel(routed) + " route";
             line2 = override && !routed
@@ -2918,7 +2920,7 @@ public class MainActivity extends Activity {
         }
         if (recording) {
             word = "RECORDING";
-            line1 = "Listening — release to send";
+            line1 = "Listening: release to send";
             line2 = "";
             field = new int[]{0xFF5A130D, 0xFF2A0805, 0xFF140302};
             ringStroke = 0xFFE53935;
@@ -2926,7 +2928,7 @@ public class MainActivity extends Activity {
             core = ringDrawable(0xFFB71C1C, 0, 0, null);
         } else if (SpeechState.speaking) {
             word = "SPEAKING";
-            // v2.00: the line names the actual speaker (main ->
+            // The line names the actual speaker (main ->
             // "Alli is speaking…", a side chat -> "<lane> is
             // speaking…"), from the funnel's current-speaker label.
             line1 = SpeechState.speakerLabel + " is speaking…";
@@ -2938,7 +2940,7 @@ public class MainActivity extends Activity {
         } else if (!linkConnected) {
             word = "OFFLINE";
             line1 = transientNow.isEmpty()
-                    ? "Not connected — open Console to connect" : transientNow;
+                    ? "Not connected: open Console to connect" : transientNow;
             line2 = "";
             field = new int[]{0xFF26262C, 0xFF17171B, 0xFF101014};
             ringStroke = 0xFF4A4A52;
@@ -2964,7 +2966,7 @@ public class MainActivity extends Activity {
             ringStrokeIn = Th.accent53;
             core = ringDrawable(0, 0, 0, Th.corePair());
         }
-        // v1.85 (Palette): inside Threads the sentence is the
+        // Inside Threads the sentence is the
         // slim status line — state word + route, one line. The
         // recording/speaking sentences keep their own words.
         if (threadsShown && !recording && !SpeechState.speaking) {
@@ -2972,7 +2974,7 @@ public class MainActivity extends Activity {
                     ? routeLabel(routed) + " route" : "Not connected");
             line2 = "";
         }
-        // v1.88: the drawer's Home strip mirrors this word in
+        // The drawer's Home strip mirrors this word in
         // the state's colour, live.
         presenceWord = word;
         presenceWordColor = ringStroke;
@@ -3016,7 +3018,7 @@ public class MainActivity extends Activity {
             ringInner.setBackground(ringDrawable(0x00000000, ringStrokeIn, 2, null));
             ringCore.setBackground(core);
         }
-        // v2.08: mirror the display state to the Remote Bridge
+        // Mirror the display state to the Remote Bridge
         // companion for his watch face (debounced at the source;
         // off entirely until he pastes the companion's token).
         WatchStatusEmit.onState(this, word);
@@ -3034,9 +3036,9 @@ public class MainActivity extends Activity {
         // the silence latch belongs to "shut up" proper.
         if (!on && !audioRouteOut()) stopSpeechEngines();
         log("Speaker override " + (on
-                ? "ON — in Firehose, replies read aloud on the phone speaker"
+                ? "ON: in Firehose, replies read aloud on the phone speaker"
                     + " even with no headphones/car route (e.g. home alone)."
-                : "OFF — in Firehose, replies need a Bluetooth/wired route again."));
+                : "OFF: in Firehose, replies need a Bluetooth/wired route again."));
         // Spec §6 retest hook: the widget must reflect the toggle.
         WalkieWidget.setRouteLine(this, widgetRouteLine());
     }
@@ -3052,7 +3054,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
         try { stopService(new Intent(this, SpeakService.class)); } catch (Exception ignored) {}
         pendingSpeech.setLength(0);
-        // v2.06: queued phrases die with the stop, same as queued
+        // Queued phrases die with the stop, same as queued
         // sentences always have.
         clearPhraseQueue("speech stopped");
     }
@@ -3066,12 +3068,12 @@ public class MainActivity extends Activity {
     void interruptSpeech() {
         SpeechState.setMuted(true);
         stopSpeechEngines();
-        log("Shut up — speech stopped and latched silent until your next note.");
+        log("Shut up: speech stopped and latched silent until your next note.");
     }
 
-    // ---------- v1.72 phrase bank: triggers, markers, UI ----------
+    // v1.72 phrase bank: triggers, markers, UI
 
-    // v2.06: the pattern lives in MarkerScan, shared with
+    // The pattern lives in MarkerScan, shared with
     // LinkClient — one definition, no sync-by-comment.
     private static final java.util.regex.Pattern WALKIE_MARKER =
             MarkerScan.PATTERN;
@@ -3121,7 +3123,7 @@ public class MainActivity extends Activity {
                         PhraseSounds.play(this, e.sfx);
                         log("Habitica sound: " + e.sfx + " (" + trig + ").");
                     } else {
-                        log("Habitica sound held — Shut up mode.");
+                        log("Habitica sound held. Shut up mode.");
                     }
                 } else {
                     log("Unknown sfx trigger: " + trig);
@@ -3133,7 +3135,7 @@ public class MainActivity extends Activity {
         return out.toString().replaceAll("\\s+", " ").trim();
     }
 
-    /** Bank-write markers (v1.73): Alli edits the phrase bank
+    /** Bank-write markers: Alli edits the phrase bank
      *  over the link, no rebuild —
      *  [[walkie:bank_add=<trigger>|<text>]] upserts an entry,
      *  [[walkie:bank_remove=<trigger>]] deletes one. Unlike
@@ -3169,12 +3171,12 @@ public class MainActivity extends Activity {
                 String body = bar >= 0 ? arg.substring(bar + 1).trim() : "";
                 String norm = PhraseBank.normalize(trig);
                 if (norm.isEmpty() || body.isEmpty()) {
-                    log("Bank add ignored — needs trigger|text.");
+                    log("Bank add ignored: needs trigger|text.");
                 } else {
                     PhraseBank.put(this, norm, body);
                     changed = true;
                     log("Phrase bank: '" + norm
-                            + "' saved via link marker — no rebuild needed.");
+                            + "' saved via link marker: no rebuild needed.");
                 }
             } else {
                 String norm = PhraseBank.normalize(arg);
@@ -3185,7 +3187,7 @@ public class MainActivity extends Activity {
                             + "' removed via link marker.");
                 } else if (r < 0) {
                     log("Phrase bank: '" + norm
-                            + "' is a system entry — removal refused.");
+                            + "' is a system entry: removal refused.");
                 } else {
                     log("Phrase bank: no entry '" + norm + "' to remove.");
                 }
@@ -3214,7 +3216,7 @@ public class MainActivity extends Activity {
         }
         if (!e.sfx.isEmpty()) PhraseSounds.play(this, e.sfx);
         if (e.text == null || e.text.isEmpty()) {
-            log("Phrase '" + e.trigger + "' is sound-only — played.");
+            log("Phrase '" + e.trigger + "' is sound-only: played.");
             return;
         }
         String speak = PhraseBank.compose(e, subject);
@@ -3222,7 +3224,7 @@ public class MainActivity extends Activity {
                 "phrase '" + e.trigger + "'");
     }
 
-    // ---------- v2.06 speech queue (Stuart's ruling) ----------
+    // v2.06 speech queue (Stuart's ruling)
     // A say/phrase arriving while the walkie speaks used to enter
     // speakWithMode with flush=true and CUT the playing set (or
     // collide with it). Now non-pierce phrase speech queues FIFO
@@ -3278,13 +3280,13 @@ public class MainActivity extends Activity {
         // item waited decides its fate, per the ruling.
         if (!item.pierce) {
             if (speechMode() == MODE_SHUTUP) {
-                log("Queued phrase dropped — Shut up mode ("
+                log("Queued phrase dropped. Shut up mode ("
                         + item.what + ").");
                 maybeDrainPhraseQueue();
                 return;
             }
             if (SpeechState.isMuted()) {
-                log("Queued phrase dropped — silenced ("
+                log("Queued phrase dropped: silenced ("
                         + item.what + ").");
                 maybeDrainPhraseQueue();
                 return;
@@ -3299,7 +3301,7 @@ public class MainActivity extends Activity {
                 + ": \"" + speak + "\"");
         ui.post(new Runnable() {
             @Override public void run() {
-                // v1.94 (Stuart, 2026-10-28): the v1.74 silent
+                // The v1.74 silent
                 // lead-in before phrases is REMOVED with every other
                 // inserted beat — forced delays made readouts
                 // impractical. On a car connection the set-start
@@ -3313,7 +3315,7 @@ public class MainActivity extends Activity {
     private void clearPhraseQueue(String why) {
         int n;
         synchronized (phraseQueue) { n = phraseQueue.size(); phraseQueue.clear(); }
-        if (n > 0) log("Phrase queue cleared (" + why + ") — "
+        if (n > 0) log("Phrase queue cleared (" + why + "): "
                 + n + " item(s) dropped.");
     }
 
@@ -3321,11 +3323,11 @@ public class MainActivity extends Activity {
         if (speak == null || speak.trim().isEmpty()) return;
         if (!pierce) {
             if (speechMode() == MODE_SHUTUP) {
-                log("Phrase held — Shut up mode (" + what + ").");
+                log("Phrase held. Shut up mode (" + what + ").");
                 return;
             }
             if (SpeechState.isMuted()) {
-                log("Phrase held — silenced (" + what + ").");
+                log("Phrase held: silenced (" + what + ").");
                 return;
             }
         }
@@ -3337,7 +3339,7 @@ public class MainActivity extends Activity {
         // FIFO); when idle, the drain below speaks it at once.
         synchronized (phraseQueue) {
             if (phraseQueue.size() >= PHRASE_QUEUE_CAP) {
-                log("Phrase queue full — dropped (" + what + "): \""
+                log("Phrase queue full: dropped (" + what + "): \""
                         + speak + "\"");
                 return;
             }
@@ -3345,7 +3347,7 @@ public class MainActivity extends Activity {
                     || SpeechFocus.hasLiveUtterances();
             if (busy || !phraseQueue.isEmpty()) {
                 phraseQueue.add(new PhraseItem(speak, false, what));
-                log("Phrase queued (" + what + ") — will speak in"
+                log("Phrase queued (" + what + "): will speak in"
                         + " turn: \"" + speak + "\"");
                 phraseDrainChecks = 0;
                 ui.postDelayed(phraseDrainCheck, 2000);
@@ -3382,7 +3384,7 @@ public class MainActivity extends Activity {
             if (state.length() > 22) state = state.substring(0, 22) + "…";
             r.state.setText(state);
             r.state.setTextSize(13);
-            // v2.14 (Stuart): phrases must be removable, not just
+            // Phrases must be removable, not just
             // addable — HOLD a row to remove its entry (confirm
             // first; PhraseBank.remove refuses system entries).
             r.box.setOnLongClickListener(new android.view.View.OnLongClickListener() {
@@ -3404,7 +3406,7 @@ public class MainActivity extends Activity {
         phraseBox.addView(phraseHint);
     }
 
-    /** v2.14: removal confirm for one phrase-bank entry. */
+    /** Removal confirm for one phrase-bank entry. */
     void confirmRemovePhrase(final PhraseBank.Entry e) {
         new android.app.AlertDialog.Builder(this)
                 .setTitle("Remove phrase")
@@ -3447,20 +3449,20 @@ public class MainActivity extends Activity {
                         String t = trig.getText().toString().trim();
                         String x = txt.getText().toString().trim();
                         if (t.isEmpty() || x.isEmpty()) {
-                            log("Add phrase cancelled — trigger and text are both needed.");
+                            log("Add phrase cancelled: trigger and text are both needed.");
                             return;
                         }
                         PhraseBank.put(MainActivity.this, t, x);
                         refreshPhraseUi();
                         log("Phrase bank: '" + PhraseBank.normalize(t)
-                                + "' saved — no rebuild needed.");
+                                + "' saved: no rebuild needed.");
                     }
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
     }
 
-    // ---------- BT Signal merge: Voice Mode notification ----------
+    // BT Signal merge: Voice Mode notification
 
     String effectiveEngine() {
         String chosen = prefs.getString("tts_engine", "");
@@ -3521,7 +3523,7 @@ public class MainActivity extends Activity {
                                                         .apply();
                                                 refreshEngineButton();
                                                 refreshVoiceButton();
-                                                // v1.99: per-chat rows are
+                                                // Per-chat rows are
                                                 // engine-conditional —
                                                 // re-render them with the
                                                 // engine change.
@@ -3529,7 +3531,7 @@ public class MainActivity extends Activity {
                                                 log("Speech engine set to: "
                                                         + (pkg.isEmpty()
                                                                 ? "System default" : pkg)
-                                                        + " (saved voice choice cleared —"
+                                                        + " (saved voice choice cleared:"
                                                         + " voices differ per engine).");
                                                 if (localTts != null) {
                                                     try { localTts.stop(); } catch (Exception e) { /* ignore */ }
@@ -3555,7 +3557,7 @@ public class MainActivity extends Activity {
                         ? "Auto (engine default)" : SpeechText.prettyVoice(chosen)) + " ›");
     }
 
-    /** v1.99: one picker row's label — pretty name, family suffix
+    /** One picker row's label — pretty name, family suffix
      *  for Marmalade voices ("Sarah · Kokoro"), locale, and the
      *  engine-default star. Other engines keep their raw names. */
     String pickerLabel(String[] row, String defName) {
@@ -3652,13 +3654,13 @@ public class MainActivity extends Activity {
             SignalHelper.cancelSignal(this);
             prefs.edit().putBoolean(MonitorService.KEY_MONITORING, false).apply();
             if (linkConnected) startKeepAlive();
-            log("Voice Mode signal OFF — no \"Alli Voice Mode ON\" notification"
+            log("Voice Mode signal OFF: no \"Alli Voice Mode ON\" notification"
                     + " will be posted when headphones connect.");
         } else {
             prefs.edit().putBoolean(MonitorService.KEY_MONITORING, true).apply();
             startBtMonitor();
             stopKeepAlive();
-            log("Voice Mode signal ON — \"Alli Voice Mode ON\" is posted while"
+            log("Voice Mode signal ON: \"Alli Voice Mode ON\" is posted while"
                     + " headphones are connected.");
         }
         refreshBtSignalButton();
@@ -3677,7 +3679,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------- widget + repeat persistence ----------
+    // widget + repeat persistence
 
     void persistLastReply() {
         try {
@@ -3699,7 +3701,7 @@ public class MainActivity extends Activity {
                     getSystemService(Context.AUDIO_SERVICE);
             if (am != null && (am.isBluetoothA2dpOn() || am.isBluetoothScoOn()
                     || am.isWiredHeadsetOn())) return true;
-            // v1.38: Android Auto media is none of those, yet it is a
+            // Android Auto media is none of those, yet it is a
             // valid off-speaker route — car mode covers it. Without
             // this, voice mode showed ON in the car while external
             // replies gated off on "no route".
@@ -3715,14 +3717,14 @@ public class MainActivity extends Activity {
     private final java.util.Map<String, String> externalSpokenById =
             new java.util.HashMap<>();
 
-    // v1.52: leading chars already spoken LIVE per reply id, reported
+    // Leading chars already spoken LIVE per reply id, reported
     // by LinkClient when a reply started speaking live but its tail is
     // handed to autospeak. A reply that has started speaking is
     // completed regardless of the audio route (see handleExternalReply).
     private final java.util.Map<String, Integer> livePartialById =
             new java.util.HashMap<>();
 
-    /** v1.52: record how far live speech got on a reply. */
+    /** Record how far live speech got on a reply. */
     void noteLivePartial(String messageId, int spokenChars) {
         synchronized (livePartialById) {
             if (livePartialById.size() > 16) livePartialById.clear();
@@ -3733,7 +3735,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** v1.52: chars of this reply already spoken live (0 if none). */
+    /** Chars of this reply already spoken live (0 if none). */
     int livePartialChars(String messageId) {
         synchronized (livePartialById) {
             Integer v = livePartialById.get(messageId);
@@ -3741,7 +3743,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------- per-chat voices for side chats (v1.30) ----------
+    // Per-chat voices for side chats
 
     /** A voice profile for one chat: which voice, pitch, and rate. */
     static final class ChatProfile {
@@ -3749,7 +3751,7 @@ public class MainActivity extends Activity {
         final String voiceName;
         final float pitch;
         final float rate;
-        // v2.00: stable speaker identity for the speaking line and
+        // Stable speaker identity for the speaking line and
         // the spoken self-introduction. sessionKey NEVER changes
         // with voice settings (unlike key), so tuning a voice can't
         // fake a speaker change. speakerName is the short display
@@ -3772,12 +3774,12 @@ public class MainActivity extends Activity {
     // per-chat profiles survive restarts.
     private final java.util.Map<String, String> sideSessions =
             new java.util.LinkedHashMap<>();
-    /** Last-seen millis per side session, for title-dedupe recency (v1.46). */
+    /** Last-seen millis per side session, for title-dedupe recency. */
     long lastRegistrySaveMs = 0;
     private final java.util.Map<String, Long> sideSessionSeen =
             new java.util.HashMap<>();
 
-    /** v2.06: side session ids ordered most-recently-seen first
+    /** Side session ids ordered most-recently-seen first
      *  (sessions with no seen stamp keep discovery order, last) —
      *  the seed order for the scoped-subscribe pool. */
     java.util.List<String> sideSessionsByRecency() {
@@ -3817,12 +3819,12 @@ public class MainActivity extends Activity {
                 v == null ? "" : v, p, r, sessionId, speakerShortName(sessionId));
     }
 
-    /** v2.00: the name a side chat is announced by — the registry
+    /** The name a side chat is announced by — the registry
      *  title's first segment ("Echo — Project Manager" -> "Echo"),
      *  matching how the intros are specified ("Echo here"). */
     String speakerShortName(String sessionId) {
         String n = sideName(sessionId);
-        int cut = n.indexOf(" — ");
+        int cut = n.indexOf(" — "); // registry titles come from Muse with an em dash ("Echo — Project Manager")
         if (cut < 0) cut = n.indexOf(" - ");
         if (cut > 0) n = n.substring(0, cut).trim();
         return n.isEmpty() ? "Side chat" : n;
@@ -3863,7 +3865,7 @@ public class MainActivity extends Activity {
                         ? title : "Side chat " + LinkClient.shortId(sessionId));
                 changed = true;
             } else if (title != null && !title.isEmpty() && !title.equals(existing)) {
-                // v1.69: the latest title ALWAYS wins — a rename
+                // The latest title ALWAYS wins — a rename
                 // updates the entry in place (same id = same chat,
                 // profile prefs keyed by id survive). The old
                 // placeholder-only rule froze stale titles forever.
@@ -3871,7 +3873,7 @@ public class MainActivity extends Activity {
                 changed = true;
             }
         }
-        // v1.69: persist fresh sightings too (throttled) — the
+        // Persist fresh sightings too (throttled) — the
         // retirement clock reads the saved seen, so an active
         // chat must not look stale just because its title never
         // changed.
@@ -3893,7 +3895,7 @@ public class MainActivity extends Activity {
             if (json == null || json.isEmpty()) return;
             org.json.JSONArray arr = new org.json.JSONArray(json);
             long now = System.currentTimeMillis();
-            // v1.69: registry entries retire after 30 days unseen
+            // Registry entries retire after 30 days unseen
             // (a renamed/recreated chat's dead id stops haunting
             // the list). Only the LISTING retires — the chatprof.*
             // prefs stay, so a chat that speaks again returns
@@ -3909,7 +3911,7 @@ public class MainActivity extends Activity {
                     if (id.isEmpty()) continue;
                     long seen = o.optLong("seen", 0);
                     if (seen == 0) seen = now;
-                    // v2.14 (Stuart): a NAMED chat never retires —
+                    // A NAMED chat never retires —
                     // an archived chat goes quiet, not deleted, and
                     // it must stay in the list (its voice settings
                     // stay reachable, and it returns with them if it
@@ -3953,7 +3955,7 @@ public class MainActivity extends Activity {
         appliedProfileKey = p.key;
         try {
             String applied = SpeechText.applyVoice(this, localTts, p.voiceName);
-            // v1.99: a fallback is spoken-about, never silent.
+            // A fallback is spoken-about, never silent.
             if (applied != null && applied.contains("not exposed")) {
                 log("Phone voice: " + applied);
             }
@@ -3984,35 +3986,35 @@ public class MainActivity extends Activity {
     }
 
     void handleExternalReply(final String messageId, String text) {
-        // v1.72: walkie markers are control messages, handled in
+        // Walkie markers are control messages, handled in
         // EVERY mode before any chat-speech gate. A phrase/say
         // marker consumes the reply; an sfx marker is stripped
         // (its sound plays) and the rest continues as chat text.
-        // v1.73: bank-write markers apply + strip first of all.
+        // Bank-write markers apply + strip first of all.
         text = applyBankMarkers(text);
         if (handlePhraseMarker(text)) return;
         text = stripSfxMarkers(text);
         if (text.trim().isEmpty()) {
-            log("Main-chat reply was markers only — nothing to speak as chat.");
+            log("Main-chat reply was markers only: nothing to speak as chat.");
             return;
         }
-        // v1.77: home-thread transcript (upsert by message id).
+        // Home-thread transcript (upsert by message id).
         transcriptAppend(HOME_THREAD, "alli", text, messageId);
         final String toSpeak = spokenSuffix(messageId, text);
         if (toSpeak.trim().isEmpty()) {
-            // v2.01: named exit (audit site 9) — duplicates are
+            // Named exit (audit site 9) — duplicates are
             // legitimate, but never silent.
             log("External reply: nothing new past what was spoken (id "
                     + messageId + ", " + text.length() + " chars already accounted).");
             return;
         }
         if (speechMode() != MODE_FIREHOSE) {
-            log("Main-chat reply received — speech mode is " + modeName(speechMode())
+            log("Main-chat reply received: speech mode is " + modeName(speechMode())
                     + ", not speaking it.");
             return;
         }
         if (SpeechState.isMuted()) {
-            log("Main-chat reply received — silenced (shut up), not speaking it.");
+            log("Main-chat reply received: silenced (shut up), not speaking it.");
             return;
         }
         // v1.52/v1.53: compute what is still owed past the live
@@ -4028,7 +4030,7 @@ public class MainActivity extends Activity {
             speakText = liveChars >= text.length()
                     ? "" : text.substring(liveChars).trim();
         }
-        // v1.53: the gate is strict again — a qualifying route OR
+        // The gate is strict again — a qualifying route OR
         // Stuart's speaker override. (v1.52 completed started
         // replies regardless of route; Stuart corrected the scope
         // the same day: the gate stays, the override is his manual
@@ -4036,7 +4038,7 @@ public class MainActivity extends Activity {
         boolean routed = replyRouteOut();
         boolean override = prefs.getBoolean("speaker_override", false);
         if (!routed && !override) {
-            log("Main-chat reply received (" + text.length() + " chars) — not spoken:"
+            log("Main-chat reply received (" + text.length() + " chars): not spoken:"
                     + " no Bluetooth/wired audio route right now.");
             return;
         }
@@ -4044,17 +4046,17 @@ public class MainActivity extends Activity {
         lastReplyText = text;
         persistLastReply();
         if (speakText.trim().isEmpty()) {
-            // v2.01: accounted, and the log says so — markSpoken has
+            // Accounted, and the log says so — markSpoken has
             // already run, so this exit must name itself.
             log("External reply fully covered by live speech (id " + messageId
-                    + ") — marked spoken, nothing left to drain.");
+                    + "): marked spoken, nothing left to drain.");
             return;
         }
         if (!routed) {
             log(startedLive
-                    ? "Main-chat reply already started live — completing it ("
+                    ? "Main-chat reply already started live: completing it ("
                         + speakText.length() + " chars) via speaker override."
-                    : "Main-chat reply — speaking on speaker via override"
+                    : "Main-chat reply: speaking on speaker via override"
                         + " (no BT/wired route).");
         }
         log("Speaking main-chat reply (" + speakText.length() + " new chars of "
@@ -4065,16 +4067,16 @@ public class MainActivity extends Activity {
     /** A reply from a side chat: same gates, that chat's own voice. */
     void handleSideReply(final String sessionId, final String messageId, String text) {
         noteSideSession(sessionId, "");
-        // v1.72: markers first, in every mode (see handleExternalReply).
-        // v1.73: bank-write markers apply + strip first of all.
+        // Markers first, in every mode (see handleExternalReply).
+        // Bank-write markers apply + strip first of all.
         text = applyBankMarkers(text);
         if (handlePhraseMarker(text)) return;
         text = stripSfxMarkers(text);
         if (text.trim().isEmpty()) {
-            log("Side reply was markers only — nothing to speak as chat.");
+            log("Side reply was markers only: nothing to speak as chat.");
             return;
         }
-        // v1.77: the thread transcript hears everything the gates
+        // The thread transcript hears everything the gates
         // below may keep silent.
         transcriptAppend(sessionId, "alli", text, messageId);
         final String toSpeak = spokenSuffix(messageId, text);
@@ -4083,21 +4085,21 @@ public class MainActivity extends Activity {
                     + messageId + ", " + text.length() + " chars already accounted).");
             return;
         }
-        // v1.77: the gate is the THREAD's mode (per-thread override
+        // The gate is the THREAD's mode (per-thread override
         // or the global mode it follows).
         int tm = threadMode(sessionId);
         if (tm != MODE_FIREHOSE) {
-            log("Side reply received — thread mode is " + modeName(tm)
+            log("Side reply received: thread mode is " + modeName(tm)
                     + ", not speaking it.");
             return;
         }
         if (SpeechState.isMuted()) {
-            log("Side reply received — silenced (shut up), not speaking it.");
+            log("Side reply received: silenced (shut up), not speaking it.");
             return;
         }
         if (!chatEnabled(sessionId)) {
             log("Side reply from " + sideName(sessionId)
-                    + " — that chat's voice is OFF, not speaking it.");
+                    + ": that chat's voice is OFF, not speaking it.");
             return;
         }
         // v1.52/v1.53: same tail computation as the main handler —
@@ -4115,7 +4117,7 @@ public class MainActivity extends Activity {
         boolean override = prefs.getBoolean("speaker_override", false);
         if (!routed && !override) {
             log("Side reply from " + sideName(sessionId) + " (" + text.length()
-                    + " chars) — not spoken: no Bluetooth/wired audio route right now.");
+                    + " chars): not spoken: no Bluetooth/wired audio route right now.");
             return;
         }
         markSpoken(messageId, text);
@@ -4123,16 +4125,16 @@ public class MainActivity extends Activity {
         persistLastReply();
         if (speakText.trim().isEmpty()) {
             log("Side reply fully covered by live speech (id " + messageId
-                    + ") — marked spoken, nothing left to drain.");
+                    + "): marked spoken, nothing left to drain.");
             return;
         }
         if (!routed) {
             log(startedLive
                     ? "Side reply from " + sideName(sessionId)
-                        + " already started live — completing it ("
+                        + " already started live: completing it ("
                         + speakText.length() + " chars) via speaker override."
                     : "Side reply from " + sideName(sessionId)
-                        + " — speaking on speaker via override (no BT/wired route).");
+                        + ": speaking on speaker via override (no BT/wired route).");
         }
         log("Speaking side reply from " + sideName(sessionId) + " (" + speakText.length()
                 + " new chars of " + text.length() + ")…");
@@ -4153,7 +4155,7 @@ public class MainActivity extends Activity {
     }
 
     /** Rebuild the per-chat voice controls in the settings panel.
-     *  v2.14 (Stuart): two dependent selectors instead of a wall of
+     *  Two dependent selectors instead of a wall of
      *  per-chat groups \u2014 pick the chat (from the ACTUAL side
      *  chats, deduped by title as before), then the dependent
      *  selector: that chat's voice, with its Speak / Pitch / Rate
@@ -4165,7 +4167,7 @@ public class MainActivity extends Activity {
         synchronized (sideSessions) {
             ids = new java.util.ArrayList<>(sideSessions.keySet());
         }
-        // Dedupe by title (v1.46): one chat can surface under several
+        // Dedupe by title: one chat can surface under several
         // session IDs; one entry per resolved title, bound to the
         // most recently seen session for that title.
         {
@@ -4187,7 +4189,7 @@ public class MainActivity extends Activity {
             ids = new java.util.ArrayList<>(byTitle.values());
         }
         boolean hadChats = !ids.isEmpty();
-        // v2.14: the archived display choice (Stuart prefers them
+        // The archived display choice (Stuart prefers them
         // shown; the choice is the user's). "Archived" is the app's
         // honest proxy — a named chat not seen in 30 days; Muse's
         // own archive flag never reaches the app. Default Shown.
@@ -4202,7 +4204,7 @@ public class MainActivity extends Activity {
             ids = active;
         }
         if (ids.isEmpty()) {
-            // v1.66: the voices card HIDES when empty (Palette) —
+            // The voices card HIDES when empty (Palette) —
             // unless chats exist but are all archived-hidden, where
             // the toggle must stay reachable to bring them back.
             if (!hadChats) {
@@ -4276,7 +4278,7 @@ public class MainActivity extends Activity {
         addArchivedToggleRow();
     }
 
-    /** v2.14: the archived-chats display toggle for the selector. */
+    /** The archived-chats display toggle for the selector. */
     void addArchivedToggleRow() {
         final boolean shown = prefs.getBoolean("voices_show_archived", true);
         Row t = makeRow("Archived chats", new android.view.View.OnClickListener() {
@@ -4289,7 +4291,7 @@ public class MainActivity extends Activity {
         sideChatsBox.addView(t.box);
     }
 
-    /** v2.14: the chat selector \u2014 the actual side chats, by title. */
+    /** The chat selector \u2014 the actual side chats, by title. */
     void showChatSelectPicker(final java.util.List<String> chatIds) {
         CharSequence[] labels = new CharSequence[chatIds.size()];
         for (int i = 0; i < chatIds.size(); i++) {
@@ -4396,7 +4398,7 @@ public class MainActivity extends Activity {
                 }
                 String toSpeak = text.length() > 3000
                         ? text.substring(0, 3000) + " …the rest is in main chat." : text;
-                // v1.48: speak sentence by sentence, not one utterance:
+                // Speak sentence by sentence, not one utterance:
                 // the engine's own pauses at sentence ends could stretch
                 // long, and a mid-utterance pause can re-cold the route
                 // and eat the next sentence's head. Separate utterances
@@ -4417,7 +4419,7 @@ public class MainActivity extends Activity {
     void maybeScheduleReconnect(String reason) {
         if (!linkWanted || destroyed) return;
         if (!prefs.getBoolean("auto_connect", false)) return;
-        // v2.22: no give-up at 3. While auto-connect is on and the
+        // No give-up at 3. While auto-connect is on and the
         // link is wanted, retries continue with backoff — 5s, 15s,
         // 30s, 60s, then every 120s — and each attempt runs the full
         // connect path (a fresh LinkClient, a fresh fetch_vms), so a
@@ -4430,7 +4432,7 @@ public class MainActivity extends Activity {
                 : reconnectAttempts == 2 ? 15000
                 : reconnectAttempts == 3 ? 30000
                 : reconnectAttempts == 4 ? 60000 : 120000;
-        log("Link lost (" + reason + ") — auto-reconnect attempt " + reconnectAttempts
+        log("Link lost (" + reason + "): auto-reconnect attempt " + reconnectAttempts
                 + " in " + (delay / 1000) + "s…");
         ui.removeCallbacks(reconnectRunnable);
         ui.postDelayed(reconnectRunnable, delay);
@@ -4443,7 +4445,7 @@ public class MainActivity extends Activity {
     }
 
     void startKeepAlive() {
-        // v2.21: while the headphone monitor runs, its foreground
+        // While the headphone monitor runs, its foreground
         // service already shields the process — a second
         // keep-alive would add only its notification row. The
         // link service runs solely as the only shield (monitor
@@ -4478,7 +4480,7 @@ public class MainActivity extends Activity {
         }, "send-chat").start();
     }
 
-    // ---------- Stage 4: push-to-talk ----------
+    // Stage 4: push-to-talk
 
     void toggleTalk() { talkTap(); }
 
@@ -4491,7 +4493,7 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 41);
-            log("Microphone permission requested — grant it, then tap Talk again.");
+            log("Microphone permission requested: grant it, then tap Talk again.");
             setTalkStyle(0);
             return;
         }
@@ -4512,7 +4514,7 @@ public class MainActivity extends Activity {
             talkFingerDown = false;
             volDownHeld = false;
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 41);
-            log("Microphone permission requested — grant it, then hold again.");
+            log("Microphone permission requested: grant it, then hold again.");
             setTalkStyle(0);
             return;
         }
@@ -4625,19 +4627,19 @@ public class MainActivity extends Activity {
     }
 
     void startRecording(boolean holdMode) {
-        // v1.77: inside a thread view, talk belongs to that
+        // Inside a thread view, talk belongs to that
         // thread — wherever the press came from (the thread's own
         // button or press-anywhere), the note routes there.
         recordTargetSession = (threadsShown && currentThread != null
                 && !HOME_THREAD.equals(currentThread)) ? currentThread : null;
-        // v1.72 (the "shut up" fix): pressing to talk while Alli
+        // Pressing to talk while Alli
         // is speaking stops her FIRST and latches silence — before,
         // the mic-drop gate ate the words spoken over her (a spoken
         // "shut up" never arrived anywhere) and queued/streaming
         // speech resumed over the recording.
         if (SpeechState.speaking) {
             interruptSpeech();
-            // v1.94: the interrupt can orphan the speaking counter —
+            // The interrupt can orphan the speaking counter —
             // the engine swallows the stopped utterances' terminal
             // callbacks, the mic-drop gate stays on, and recordings
             // get eaten whole (2026-10-28: two widget notes, kept=0).
@@ -4645,13 +4647,13 @@ public class MainActivity extends Activity {
             // recording, Alli is definitionally not speaking — clear
             // the gate now instead of at the 5-minute watchdog.
             SpeechState.reset();
-            // v2.09: the reset stays (his words must not be eaten),
+            // The reset stays (his words must not be eaten),
             // but it no longer declares silence — the guard keeps
             // dropping the engines' tail and any sentence that
             // starts inside the window.
             SpeechState.noteRecordStartReset();
-            log("Recording start — Alli's speech stopped so you can talk over her.");
-            log("SpeechState reset at record start — speaking gate cleared (guard armed).");
+            log("Recording start. Alli's speech stopped so you can talk over her.");
+            log("SpeechState reset at record start: speaking gate cleared (guard armed).");
         }
         try {
             int rate = 16000;
@@ -4681,8 +4683,8 @@ public class MainActivity extends Activity {
             talkMainLabel.setText(holdMode
                     ? "Recording… release to send" : "Recording… tap to send");
             setStatus("Recording…");
-            log(holdMode ? "Recording — walkie mode, release to send."
-                    : "Recording — speak, then tap again to send.");
+            log(holdMode ? "Recording: walkie mode, release to send."
+                    : "Recording: speak, then tap again to send.");
             new Thread(new Runnable() {
                 @Override public void run() {
                     byte[] buf = new byte[4096];
@@ -4722,12 +4724,12 @@ public class MainActivity extends Activity {
             recording = false;
             talkRecordingHold = false;
             setTalkStyle(0);
-            setStatus(linkClient != null ? "Connected — ready" : "Not connected");
+            setStatus(linkClient != null ? "Connected: ready" : "Not connected");
         }
     }
 
     void stopRecordingAndSend() {
-        // v1.77: capture + clear the thread target up front — every
+        // Capture + clear the thread target up front — every
         // exit path below leaves it null for the next recording.
         final String sendTarget = recordTargetSession;
         recordTargetSession = null;
@@ -4739,7 +4741,7 @@ public class MainActivity extends Activity {
         talkMainLabel.setText("HOLD TO TALK");
         setTalkStyle(0);
         setStatus(linkClient != null ? "Sending…" : "Not connected");
-        // v1.49: snapshot the mic route BEFORE the recorder is
+        // Snapshot the mic route BEFORE the recorder is
         // stopped/released — after release it reports nothing useful.
         final String stopDiag = MicDiag.describe(this, recorder);
         try {
@@ -4756,23 +4758,23 @@ public class MainActivity extends Activity {
                     + "%), nonzero=" + (recNonzero * 100 / recSamples) + "% of "
                     + recSamples + " samples");
             if (recPeak < 200) {
-                log("⚠ Capture looks SILENT — peak near zero. The mic path is the problem,"
+                log("⚠ Capture looks SILENT: peak near zero. The mic path is the problem,"
                         + " not the upload.");
             }
         }
-        // v1.49: always logged, even when nothing was captured —
+        // Always logged, even when nothing was captured —
         // the zero-sample case is exactly the one that needs it.
         log("Capture summary: reads=" + recReads + ", readBytes=" + recReadBytes
                 + ", errReads=" + recErrReads + ", droppedWhileSpeaking="
                 + recDroppedBytes + ", kept=" + pcm.length + " B; at stop: "
                 + stopDiag);
         if (pcm.length < 12800) { // under 0.4 s at 16 kHz/16-bit — an accidental blip, not a note
-            log("Recording too short — nothing sent.");
-            setStatus(linkClient != null ? "Connected — ready" : "Not connected");
+            log("Recording too short: nothing sent.");
+            setStatus(linkClient != null ? "Connected: ready" : "Not connected");
             return;
         }
         final byte[] wav = buildWav(pcm, 16000);
-        log("Voice note recorded: " + (wav.length / 1024) + " KiB WAV — sending…");
+        log("Voice note recorded: " + (wav.length / 1024) + " KiB WAV: sending…");
         try {
             if (lastVoiceFile == null) {
                 lastVoiceFile = new java.io.File(getFilesDir(), "last_voice.wav");
@@ -4785,23 +4787,23 @@ public class MainActivity extends Activity {
             log("Could not keep last voice note: " + e.getMessage());
         }
         if (linkClient == null) {
-            log("Link is down — voice note not sent.");
+            log("Link is down: voice note not sent.");
             setStatus("Not connected");
             return;
         }
-        setStatus("Sent — waiting for Alli…");
+        setStatus("Sent: waiting for Alli…");
         SpeechState.clearSilence();
         final String modality = prefs.getString("voice_modality", "text");
         log("Posting this note with output_modality=" + modality
                 + ("text".equals(modality) ? " (experiment)" : " (original)")
-                + (sendTarget == null ? "" : " — into thread " + sideName(sendTarget)));
+                + (sendTarget == null ? "" : ": into thread " + sideName(sendTarget)));
         new Thread(new Runnable() {
             @Override public void run() {
                 String result = sendTarget != null
                         ? linkClient.sendVoiceToSession(wav, sendTarget)
                         : linkClient.sendVoice(wav, modality);
                 log("Voice POST result: " + result);
-                // v1.79: transcript records the note only once
+                // Transcript records the note only once
                 // the server accepts it (same rule as typed sends).
                 if (result != null && result.startsWith("HTTP 2")) {
                     transcriptAppend(sendTarget == null ? HOME_THREAD : sendTarget,
@@ -4851,7 +4853,7 @@ public class MainActivity extends Activity {
     /** Alli styling for the big Talk button: 0 idle, 1 pressed, 2 recording. */
     void setTalkStyle(int mode) {
         if (talkBar == null) return;
-        // v1.56: styles the Talk BAR container (Amendment A);
+        // Styles the Talk BAR container (Amendment A);
         // recording/pressed recolour it as the button did before.
         android.graphics.drawable.GradientDrawable g =
                 new android.graphics.drawable.GradientDrawable(
@@ -4870,14 +4872,14 @@ public class MainActivity extends Activity {
     }
 
     void toggleSettings() {
-        // v1.77: the Console and Threads never share the
+        // The Console and Threads never share the
         // surface — opening one closes the other (v1.86: the
         // drawer and any open thread both yield).
         closeDrawer();
         closeThreadDetail();
         settingsShown = !settingsShown;
         if (settingsShown) {
-            // v1.95: groups default collapsed on every open.
+            // Groups default collapsed on every open.
             collapseAllGroups();
             refreshSideChatsUi();
             applyFontsToTree(sideChatsBox);
@@ -4886,12 +4888,12 @@ public class MainActivity extends Activity {
             settingsScroll.setVisibility(settingsShown
                     ? android.view.View.VISIBLE : android.view.View.GONE);
         }
-        // v1.54: while the console is open it takes the room — the
+        // While the console is open it takes the room — the
         // surface tray/ticker yield (Talk stays). The Shut-Up cell
         // rides inside the tray, so it yields with it.
         if (trayBox != null) trayBox.setVisibility(settingsShown
                 ? android.view.View.GONE : android.view.View.VISIBLE);
-        // v1.69 (Palette): the talk hint never shows while the
+        // The talk hint never shows while the
         // Console is open — the surface is inert then; an
         // instruction appears only where it's true.
         if (talkHintView != null) talkHintView.setVisibility(settingsShown
@@ -4903,11 +4905,11 @@ public class MainActivity extends Activity {
     }
 
     void setStatus(final String text) {
-        // v1.56 (Amendment A point b): transient statuses fold
+        // Transient statuses fold
         // into the Presence sentence line — they replace the route
         // sentence while fresh, then revert. The two resting
         // anchors clear the transient immediately.
-        if ("Connected — ready".equals(text) || "Not connected".equals(text)) {
+        if ("Connected: ready".equals(text) || "Not connected".equals(text)) {
             transientStatus = "";
         } else {
             transientStatus = text;
@@ -4930,9 +4932,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------- v1.77 chat section ----------
+    // v1.77 chat section
 
-    /** v1.86: the THREADS chip opens the drawer (and closes it
+    /** The THREADS chip opens the drawer (and closes it
      *  if it's already out). */
     void toggleThreads() {
         if (drawerOpen) closeDrawer();
@@ -4966,7 +4968,7 @@ public class MainActivity extends Activity {
                 }).start();
     }
 
-    /** v1.86: leaving a thread returns the surface to presence —
+    /** Leaving a thread returns the surface to presence —
      *  the detail card closes, the tray/hint come back, chrome
      *  restores. The drawer is the only way between threads. */
     void closeThreadDetail() {
@@ -5009,7 +5011,7 @@ public class MainActivity extends Activity {
                 ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
-    /** v1.80 (Palette): while a thread is OPEN, the app title,
+    /** While a thread is OPEN, the app title,
      *  the chip row and the card's own THREADS header all hide —
      *  the slim row (back + cog) is the whole chrome and the
      *  transcript gets the screen. The list keeps the full
@@ -5020,19 +5022,19 @@ public class MainActivity extends Activity {
                 compact ? android.view.View.GONE : android.view.View.VISIBLE);
         if (appChipRow != null) appChipRow.setVisibility(
                 compact ? android.view.View.GONE : android.view.View.VISIBLE);
-        // v1.85 (Palette): with a thread open the presence block
+        // With a thread open the presence block
         // compacts too — ring and state word hide (they were
         // colliding with the chip row and clipping under the
         // card), the block's flex collapses, and one slim status
         // line remains: refreshPresence composes it as
         // "READY · Earbuds route" while a detail is open.
-        // v1.86: the LIST no longer triggers this — it lives in
+        // The LIST no longer triggers this — it lives in
         // the drawer over an intact surface.
-        // v1.91: the presence-layout half lives in
+        // The presence-layout half lives in
         // applyPresenceLayout() now — one driver shared with the
         // short-screen compaction.
         applyPresenceLayout();
-        // v1.88: with a thread open the card itself flexes to
+        // With a thread open the card itself flexes to
         // fill the surface, so the transcript's flex has room
         // to breathe (and to follow the keyboard via
         // adjustResize). Closed, the card wraps as before.
@@ -5047,7 +5049,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** v1.91: ONE presence-layout driver for both compactions —
+    /** ONE presence-layout driver for both compactions —
      *  a thread open (ring AND word hide, one slim line remains)
      *  and a short screen (Palette's cover-screen ruling: the
      *  ring hides ENTIRELY — never shrunk, a shrunken ring reads
@@ -5089,7 +5091,7 @@ public class MainActivity extends Activity {
         applyThreadDetailLayout();
     }
 
-    /** v1.93 (Stuart, thread focus): thread-detail survival
+    /** Thread-detail survival
      * rules. Full screen: slim row, merged head line, transcript,
      * input, Talk, footer. Short screen (the cover): the thread's
      * job is read + talk, so the head line, the input and the
@@ -5113,9 +5115,9 @@ public class MainActivity extends Activity {
                         : android.view.View.VISIBLE);
     }
 
-    /** v1.80 (Stuart): NEW tags hold while he's away from the
+    /** NEW tags hold while he's away from the
      *  thread; once it's on screen they fade on a timeout.
-     *  v1.85 (Stuart): 15 s was too sticky — popping in and out
+     *  15 s was too sticky — popping in and out
      *  never cleared it. 3 s of looking is the acknowledgement. */
     void scheduleThreadSeenTimer() {
         cancelThreadSeenTimer();
@@ -5164,11 +5166,11 @@ public class MainActivity extends Activity {
         return best;
     }
 
-    /** v1.86: the list state no longer exists on the surface —
+    /** The list state no longer exists on the surface —
      *  leaving a thread is closeThreadDetail(), and the list
      *  itself lives in the drawer (openDrawer()). */
 
-    /** v1.85 (Palette): one grammar for thread rows — the
+    /** One grammar for thread rows — the
      *  Per-Chat strip pattern. Strips inside the card on shared
      *  edges with hairline dividers (not ten separate pills):
      *  the NAME always first and never truncated for a snippet
@@ -5239,7 +5241,7 @@ public class MainActivity extends Activity {
                 > prefs.getLong("threadseen." + threadId, 0L);
     }
 
-    /** v1.88 (Stuart): threads he has removed from the list —
+    /** Threads he has removed from the list —
      *  the WhatsApp provider chat is the first: the walkie
      *  can't route to it, and since he uses that chat it keeps
      *  getting noticed, so the 30-day retire never bites.
@@ -5285,7 +5287,7 @@ public class MainActivity extends Activity {
         log("Thread removed from the list: " + id);
     }
 
-    /** v1.88 (Palette): the drawer's HOME STRIP — a destination,
+    /** The drawer's HOME STRIP — a destination,
      *  not a thread: "Home" left, the live presence word in its
      *  state colour right, never a snippet or a NEW marker.
      *  Tap = drawer closes, thread closes, presence surface. */
@@ -5323,7 +5325,7 @@ public class MainActivity extends Activity {
     void refreshThreadsList() {
         if (threadsListBox == null) return;
         threadsListBox.removeAllViews();
-        // v1.88 (Palette): Home strip at the very top, set off
+        // Home strip at the very top, set off
         // by the hairline, then the threads.
         threadsListBox.addView(makeHomeStrip());
         threadsListBox.addView(threadStripDivider());
@@ -5363,7 +5365,7 @@ public class MainActivity extends Activity {
                             openThread(id);
                         }
                     });
-            // v1.88 (Stuart): long-press a strip to remove that
+            // Long-press a strip to remove that
             // thread from the list for good.
             strip.setOnLongClickListener(
                     new android.view.View.OnLongClickListener() {
@@ -5377,7 +5379,7 @@ public class MainActivity extends Activity {
         }
         if (byTitle.isEmpty()) {
             TextView none = new TextView(this);
-            none.setText("No side threads seen yet — they appear"
+            none.setText("No side threads seen yet: they appear"
                     + " here as the link notices them.");
             none.setTextSize(12);
             none.setTextColor(0xFF9AA3B5);
@@ -5389,11 +5391,11 @@ public class MainActivity extends Activity {
 
     void openThread(String id) {
         currentThread = id;
-        // v1.80: capture what he's already seen BEFORE rendering
+        // Capture what he's already seen BEFORE rendering
         // — entries past this watermark carry the NEW tag until
         // the on-screen timeout advances the stored watermark.
         threadRenderSeenTs = prefs.getLong("threadseen." + id, 0L);
-        // v1.86: picking a thread closes the drawer and puts the
+        // Picking a thread closes the drawer and puts the
         // detail on the surface (tray/hint yield, as the card
         // always made them).
         closeDrawer();
@@ -5512,7 +5514,7 @@ public class MainActivity extends Activity {
                     e.put("w", who);
                     e.put("t", text);
                     e.put("m", mid == null ? "" : mid);
-                    // v1.80: entries carry their arrival time —
+                    // Entries carry their arrival time —
                     // tap-for-timestamp and the NEW tags read it.
                     e.put("ts", System.currentTimeMillis());
                     arr.put(e);
@@ -5521,7 +5523,7 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {}
         }
         saveTranscripts();
-        // v1.86: new entries refresh the drawer strips and the
+        // New entries refresh the drawer strips and the
         // chip dot too — unseen state lives there now, not only
         // on an open surface list.
         ui.post(new Runnable() {
@@ -5540,7 +5542,7 @@ public class MainActivity extends Activity {
             if (arr == null || arr.length() == 0) return "";
             try {
                 org.json.JSONObject e = arr.getJSONObject(arr.length() - 1);
-                // v1.85 (Palette): the strip's second line
+                // The strip's second line
                 // ellipsizes itself — no hard character cut, and
                 // no markdown worn on the surface.
                 return PlainText.strip(e.optString("t"))
@@ -5551,7 +5553,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** v1.90: the Jump-to-new pill shows only while the start
+    /** The Jump-to-new pill shows only while the start
      *  of the new run sits meaningfully below the fold; it hides
      *  once he scrolls there (or the seen timer clears the new
      *  state and the render rebuilds without a target). */
@@ -5567,7 +5569,7 @@ public class MainActivity extends Activity {
                 ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
-    /** v1.89: one entry block. Fresh (unseen) entries wear a
+    /** One entry block. Fresh (unseen) entries wear a
      *  bright violet frame + tint around the whole block
      *  (Stuart: the NEW label alone was too easy to miss); the
      *  frame clears with the tag when the 3-second seen timer
@@ -5635,10 +5637,10 @@ public class MainActivity extends Activity {
             org.json.JSONArray arr = transcripts.get(currentThread);
             if (arr != null) {
                 try {
-                    // v1.79 (Stuart): newest FIRST — with the Flip
+                    // Newest FIRST — with the Flip
                     // bent, the latest reply sits at the top where
                     // he can see it; history scrolls away below.
-                    // v1.80 (Palette + Stuart): Alli reads
+                    // Alli reads
                     // full-bright (#F4F0FF), his own lines dimmer
                     // lavender; unseen Alli entries are "fresh".
                     for (int i = arr.length() - 1; i >= 0; i--) {
@@ -5661,7 +5663,7 @@ public class MainActivity extends Activity {
                 firstNewBlock = null;
                 if (entries.isEmpty()) {
                     TextView none = new TextView(MainActivity.this);
-                    none.setText("Nothing here yet — say something below.");
+                    none.setText("Nothing here yet: say something below.");
                     none.setTextSize(16);
                     none.setTextColor(0xFFF4F0FF);
                     if (fontTextMedium != null) {
@@ -5672,7 +5674,7 @@ public class MainActivity extends Activity {
                 } else {
                     // Entries arrive newest-first, so the LAST
                     // fresh block built is the START of the new
-                    // run — the jump target (v1.90).
+                    // Run — the jump target.
                     for (Object[] en : entries) {
                         android.view.View block = makeTranscriptEntry(
                                 (Boolean) en[0], (Long) en[1],
@@ -5696,7 +5698,7 @@ public class MainActivity extends Activity {
     }
 
     /** Send the thread view's typed text into the open thread.
-     *  v1.79: connection-honest — a down link keeps the text in
+     *  Connection-honest — a down link keeps the text in
      *  the box and out of the transcript, and the transcript only
      *  records the message once the server accepts it. (v1.78
      *  filed two of Stuart's messages into a transcript while the
@@ -5707,7 +5709,7 @@ public class MainActivity extends Activity {
         final String text = threadInput.getText().toString().trim();
         if (text.isEmpty() || linkClient == null) return;
         if (!linkConnected) {
-            log("Thread send held — the link is not connected."
+            log("Thread send held: the link is not connected."
                     + " Your text is still in the box.");
             return;
         }
@@ -5725,7 +5727,7 @@ public class MainActivity extends Activity {
                     transcriptAppend(thread, "you", text, "");
                 } else {
                     log("Thread send NOT recorded in the transcript"
-                            + " — it was not accepted.");
+                            + ": it was not accepted.");
                 }
             }
         }, "send-thread").start();
@@ -5754,11 +5756,11 @@ public class MainActivity extends Activity {
      * now (accessibility key service on) or the VOLUME (off)?
      * Refreshed live by the settings observer, not just at startup.
      */
-    /** v2.12: live states for the SETUP CHECKLIST card. Refreshed
+    /** Live states for the SETUP CHECKLIST card. Refreshed
      *  when the card is built and on every resume, so returning
      *  from a system settings page shows the step done. */
 
-    /** v2.14: the user's own Muse's name (their avatar name).
+    /** The user's own Muse's name (their avatar name).
      *  Default "Muse" — the app speaks of THEIR Muse, never of
      *  the builder's. Set via the Provisioning "Muse's name" row. */
     String agentName() {
@@ -5807,7 +5809,7 @@ public class MainActivity extends Activity {
     }
 
 
-    /** v2.14: a sub-header inside the SETUP & SYSTEM door —
+    /** A sub-header inside the SETUP & SYSTEM door —
      *  a label, never a card (Palette's one-door ruling). */
     TextView makeSubHeader(String text) {
         TextView h = new TextView(this);
@@ -5822,7 +5824,7 @@ public class MainActivity extends Activity {
         return h;
     }
 
-    /** v2.14: the theme picker — six names, current checked.
+    /** The theme picker — six names, current checked.
      *  Choosing saves the pref and rebuilds the activity so every
      *  surface takes the new theme at once. */
     void showThemePicker() {
@@ -5841,7 +5843,7 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    /** v2.14: the route that counts for READING REPLIES aloud.
+    /** The route that counts for READING REPLIES aloud.
      *  Car mode always counts (a private space). A headphones/BT
      *  route counts when the user wants headphone read-out
      *  (route_headphones_speak, default ON — the app's historic
@@ -5854,7 +5856,7 @@ public class MainActivity extends Activity {
         return audioRouteOut();
     }
 
-    /** v2.14: the SETUP & SYSTEM door's state-driven placement
+    /** The SETUP & SYSTEM door's state-driven placement
      *  and the checklist's presentation. While setup is
      *  incomplete (and not put away), the door sits at the TOP
      *  of the Console, open, one step at a time, with the theme
@@ -5867,7 +5869,7 @@ public class MainActivity extends Activity {
         LinearLayout deepBody = groupBodyOf.get(cardDeepView);
         if (deepBody == null) return;
         boolean dismissed = prefs.getBoolean("setup_checklist_dismissed", false);
-        // v2.16: the door never promotes now — the full-screen
+        // The door never promotes now — the full-screen
         // wizard owns first run; the door keeps the full list.
         boolean surfaced = false;
         boolean wasSurfaced = checklistSurfaced;
@@ -5927,7 +5929,7 @@ public class MainActivity extends Activity {
                 checkStepLabel.setVisibility(android.view.View.VISIBLE);
                 checkStepLabel.setText(lastCheckStep >= 0
                         ? "Step " + (lastCheckStep + 1) + " of "
-                                + gating.length + " — one thing at a time."
+                                + gating.length + ": one thing at a time."
                         : "Two quick choices about hearing replies.");
             }
         } else {
@@ -5948,7 +5950,7 @@ public class MainActivity extends Activity {
                 checkStepLabel.setVisibility(android.view.View.GONE);
             }
             if (wasSurfaced && lastCheckStep < 0) {
-                log("Setup complete — the checklist now lives at"
+                log("Setup complete: the checklist now lives at"
                         + " the bottom of Settings, in SETUP & SYSTEM.");
             }
         }
@@ -5956,7 +5958,7 @@ public class MainActivity extends Activity {
     }
 
 
-    // ---------- v2.16: the first-run wizard (Stuart) ----------
+    // The first-run wizard (Stuart)
     // Full screen, one step at a time, Next for the next screen.
     // It is the ONLY first-run surface: it opens solely for an
     // install that is not already set up (no token latched at
@@ -6024,7 +6026,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(android.view.View v) {
                 prefs.edit().putBoolean("setup_checklist_dismissed", true)
                         .remove("wizard_resume_step").apply();
-                log("Setup put away — the full checklist lives"
+                log("Setup put away: the full checklist lives"
                         + " under Settings, SETUP & SYSTEM.");
                 closeWizard();
             }
@@ -6071,7 +6073,7 @@ public class MainActivity extends Activity {
     TextView wizOption(String label, boolean selected,
             android.view.View.OnClickListener click) {
         TextView t = new TextView(this);
-        t.setText(selected ? label + " — current" : label);
+        t.setText(selected ? label + ": current" : label);
         t.setTextSize(15);
         t.setGravity(android.view.Gravity.CENTER_VERTICAL);
         t.setMinHeight(dp(52));
@@ -6138,7 +6140,7 @@ public class MainActivity extends Activity {
             case 0: {
                 wizTitle.setText("Make it yours");
                 wizBody.setText("Pick a colour theme. This is an"
-                        + " offer, not a test — you can change it"
+                        + " offer, not a test: you can change it"
                         + " any time in Settings.");
                 wizState.setText("");
                 for (int i = 0; i < Th.NAMES.length; i++) {
@@ -6158,7 +6160,7 @@ public class MainActivity extends Activity {
             case 1: {
                 wizTitle.setText("Connect to your Muse");
                 wizBody.setText("The walkie talks to your own"
-                        + " Muse, on your own account — nothing"
+                        + " Muse, on your own account: nothing"
                         + " is shared with anyone else's.");
                 wizState.setText(linkConnected ? "Connected"
                         : "Not connected");
@@ -6188,7 +6190,7 @@ public class MainActivity extends Activity {
                         == PackageManager.PERMISSION_GRANTED;
                 wizTitle.setText("Microphone");
                 wizBody.setText("The walkie records your voice"
-                        + " notes with the microphone — only while"
+                        + " notes with the microphone: only while"
                         + " you hold to talk.");
                 wizState.setText(ok ? "Allowed" : "Not allowed yet");
                 if (!ok) {
@@ -6206,7 +6208,7 @@ public class MainActivity extends Activity {
                 wizTitle.setText("Volume keys");
                 wizBody.setText("With the key service on, Volume"
                         + " Down is talk and Volume Up repeats the"
-                        + " last reply — from any app, screen off"
+                        + " last reply: from any app, screen off"
                         + " included. Turn on \u201cAlli"
                         + " Walkie-Talkie keys\u201d on the next"
                         + " screen.");
@@ -6222,7 +6224,7 @@ public class MainActivity extends Activity {
                 break;
             }
             case 4: {
-                // v2.17 (Stuart): battery and notifications are
+                // Battery and notifications are
                 // ONE permissions step, not two screens.
                 boolean battOk = false;
                 try {
@@ -6237,7 +6239,7 @@ public class MainActivity extends Activity {
                                 == PackageManager.PERMISSION_GRANTED;
                 wizTitle.setText("Permissions");
                 wizBody.setText("Two permissions, one screen."
-                        + " Battery keeps the link alive — Android"
+                        + " Battery keeps the link alive. Android"
                         + " puts apps to sleep, and a sleeping"
                         + " walkie misses replies; the"
                         + " never-sleeping list and a Recents pin"
@@ -6247,7 +6249,7 @@ public class MainActivity extends Activity {
                 TextView bLab = new TextView(this);
                 bLab.setTextSize(14);
                 bLab.setTextColor(Th.accent);
-                bLab.setText("Battery — " + (battOk
+                bLab.setText("Battery: " + (battOk
                         ? "allowed to run" : "Android may put it to sleep"));
                 wizContent.addView(bLab);
                 if (!battOk) {
@@ -6265,7 +6267,7 @@ public class MainActivity extends Activity {
                         LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
                 nLp.setMargins(0, dp(16), 0, 0);
                 nLab.setLayoutParams(nLp);
-                nLab.setText("Notifications — " + (notifOk
+                nLab.setText("Notifications: " + (notifOk
                         ? "allowed" : "not allowed yet"));
                 wizContent.addView(nLab);
                 if (!notifOk) {
@@ -6307,7 +6309,7 @@ public class MainActivity extends Activity {
                 wizTitle.setText("Speech engine");
                 wizBody.setText("Any engine works. The setup this"
                         + " app is tuned with is Marmalade with the"
-                        + " Kokoro voice pack — the Heart voice is"
+                        + " Kokoro voice pack: the Heart voice is"
                         + " the recommended start.");
                 wizState.setText("Current: " + (eng == null
                         || eng.isEmpty() ? "system default" : eng));
@@ -6323,11 +6325,11 @@ public class MainActivity extends Activity {
                 final boolean on = prefs.getBoolean("speaker_override", false);
                 wizTitle.setText("Hear replies on the speaker?");
                 wizBody.setText("Replies normally speak only into"
-                        + " headphones or a car — never out loud in"
+                        + " headphones or a car: never out loud in"
                         + " a room. If you're mostly somewhere"
                         + " private, the speaker can speak too.");
                 wizState.setText("");
-                wizContent.addView(wizOption("Yes — read on the speaker",
+                wizContent.addView(wizOption("Yes: read on the speaker",
                         on, new android.view.View.OnClickListener() {
                     @Override public void onClick(android.view.View v) {
                         prefs.edit().putBoolean("speaker_override", true)
@@ -6336,7 +6338,7 @@ public class MainActivity extends Activity {
                         showWizardStep(7);
                     }
                 }));
-                wizContent.addView(wizOption("No — headphones or car only",
+                wizContent.addView(wizOption("No: headphones or car only",
                         !on, new android.view.View.OnClickListener() {
                     @Override public void onClick(android.view.View v) {
                         prefs.edit().putBoolean("speaker_override", false)
@@ -6353,10 +6355,10 @@ public class MainActivity extends Activity {
                 wizBody.setText("When headphones connect, replies"
                         + " can read themselves aloud into them."
                         + " If you wear headphones for music and"
-                        + " don't want replies over it, say no —"
+                        + " don't want replies over it, say no:"
                         + " the car still counts either way.");
                 wizState.setText("");
-                wizContent.addView(wizOption("Yes — read into headphones",
+                wizContent.addView(wizOption("Yes: read into headphones",
                         on, new android.view.View.OnClickListener() {
                     @Override public void onClick(android.view.View v) {
                         prefs.edit().putBoolean("route_headphones_speak", true)
@@ -6364,7 +6366,7 @@ public class MainActivity extends Activity {
                         showWizardStep(8);
                     }
                 }));
-                wizContent.addView(wizOption("No — keep headphones for music",
+                wizContent.addView(wizOption("No: keep headphones for music",
                         !on, new android.view.View.OnClickListener() {
                     @Override public void onClick(android.view.View v) {
                         prefs.edit().putBoolean("route_headphones_speak", false)
@@ -6377,11 +6379,11 @@ public class MainActivity extends Activity {
             case 9: {
                 boolean ok = keyServiceEnabled();
                 wizTitle.setText("Test the volume keys");
-                wizBody.setText("Press Volume Up — you should"
+                wizBody.setText("Press Volume Up: you should"
                         + " hear the last reply repeated. Volume"
                         + " Down is talk: hold it, speak, let go"
                         + " to send.");
-                wizState.setText(ok ? "Keys are on — try them"
+                wizState.setText(ok ? "Keys are on: try them"
                         : "Keys are off");
                 if (!ok) {
                     wizAction("Open Accessibility settings",
@@ -6396,7 +6398,7 @@ public class MainActivity extends Activity {
             default: {
                 wizTitle.setText("You're set up");
                 wizBody.setText("Hold anywhere on the main screen"
-                        + " — or hold Volume Down anywhere — and"
+                        + ": or hold Volume Down anywhere: and"
                         + " talk. The full checklist lives under"
                         + " Settings, in SETUP & SYSTEM, if"
                         + " anything ever needs redoing.");
@@ -6472,7 +6474,7 @@ public class MainActivity extends Activity {
         if (rowCheckTest != null) {
             rowCheckTest.state.setText("Try Vol Up ›");
         }
-        // v2.14: the stepper's step — the first functional step
+        // The stepper's step — the first functional step
         // not yet done. (Engine is a recommendation, not a gate;
         // the key test completes when the keys are on.)
         boolean micOk = checkSelfPermission(
@@ -6509,7 +6511,7 @@ public class MainActivity extends Activity {
 
     void refreshKeyStateButton() {
         if (keyStateButton == null) return;
-        // v1.56: text-only chip (Amendment A catch 7).
+        // Text-only chip (Amendment A catch 7).
         keyStateButton.setText(keyServiceEnabled() ? "WALKIE KEYS" : "VOLUME KEYS");
     }
 
@@ -6520,7 +6522,7 @@ public class MainActivity extends Activity {
                     getSystemService(Context.AUDIO_SERVICE);
             int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
             int vol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
-            // v1.56: text chip — "VOL n/max" (Amendment A point a).
+            // Text chip — "VOL n/max" (Amendment A point a).
             volumeButton.setText("VOL " + vol + "/" + max);
         } catch (Exception e) {
             volumeButton.setText("VOL");
@@ -6549,7 +6551,7 @@ public class MainActivity extends Activity {
                 @Override public void onStopTrackingTouch(android.widget.SeekBar sb) { }
             });
             new android.app.AlertDialog.Builder(this)
-                    .setTitle("Media volume — Alli's voice plays on this stream")
+                    .setTitle("Media volume. Alli's voice plays on this stream")
                     .setView(bar)
                     .setPositiveButton("Done", null)
                     .show();
@@ -6572,7 +6574,7 @@ public class MainActivity extends Activity {
             log("No voice note has been recorded yet.");
             return;
         }
-        log("▶ Playing your last recorded voice note — this is exactly what the mic captured:");
+        log("▶ Playing your last recorded voice note: this is exactly what the mic captured:");
         playMp3(lastVoiceFile.getAbsolutePath());
     }
 
@@ -6580,17 +6582,17 @@ public class MainActivity extends Activity {
     void repeatLastReply() {
         final String mp3 = lastReplyMp3Path;
         if (mp3 != null && new java.io.File(mp3).exists()) {
-            log("🔁 Repeating Alli's last reply (audio)…");
+            log("Repeating Alli's last reply (audio)…");
             playMp3(mp3);
             return;
         }
         final String text = lastReplyText;
         if (text != null && !text.trim().isEmpty()) {
-            log("🔁 Repeating Alli's last reply…");
+            log("Repeating Alli's last reply…");
             speakLocal(text);
             return;
         }
-        log("Nothing to repeat yet — no reply has been spoken.");
+        log("Nothing to repeat yet: no reply has been spoken.");
     }
 
     /** Speak a full reply with the phone's own TTS — the fallback when server TTS refuses. */
@@ -6627,7 +6629,7 @@ public class MainActivity extends Activity {
                 if (chunk != null) currentReplyText.append(chunk).append(' ');
                 lastReplyText = currentReplyText.toString().trim();
                 persistLastReply();
-                // v1.72: bound-turn chunks are chat speech too —
+                // Bound-turn chunks are chat speech too —
                 // outside Firehose (or while silenced) the reply
                 // is kept as text/Repeat material, not spoken.
                 if (!chatSpeechAllowed()) return;
@@ -6654,7 +6656,7 @@ public class MainActivity extends Activity {
         refreshKeyStateButton();
         refreshChecklist();
         refreshWizard();
-        // v2.20: the widget can change the mode and the speaker
+        // The widget can change the mode and the speaker
         // override while the app is away (ModeReceiver /
         // SpeakerReceiver write the same prefs). Re-read both
         // surfaces on resume so the in-app controls can never
@@ -6678,7 +6680,7 @@ public class MainActivity extends Activity {
             if (localTts != null && current != null && ttsEngineUsed != null
                     && !current.equals(ttsEngineUsed)) {
                 log("TTS engine changed (" + ttsEngineUsed + " -> " + current
-                        + ") — rebuilding the phone voice.");
+                        + "): rebuilding the phone voice.");
                 try { localTts.stop(); } catch (Exception e) { /* ignore */ }
                 try { localTts.shutdown(); } catch (Exception e) { /* ignore */ }
                 localTts = null;
@@ -6696,7 +6698,7 @@ public class MainActivity extends Activity {
      * "start" proves too short a sacrifice, lengthen it to a phrase
      * here. Real speech both triggers the car path's opening and
      * absorbs the clip, which silence never did (v1.40–v1.41).
-     * v1.94 (Stuart, 2026-10-28): the sacrifice is CAR-ONLY — it
+     * The sacrifice is CAR-ONLY — it
      * never fired on his car kit under the old AudioManager
      * on-checks, while earbuds took it needlessly on cold routes —
      * and the v1.92 silent settle beat after it is REMOVED, with
@@ -6706,7 +6708,7 @@ public class MainActivity extends Activity {
      * on-checks that read false on the VW. */
     private static final String COLD_ROUTE_SACRIFICE = "start";
 
-    /** v1.92: describe one audio device for the route log lines. */
+    /** Describe one audio device for the route log lines. */
     private static String audioDeviceLabel(android.media.AudioDeviceInfo d) {
         String t;
         switch (d.getType()) {
@@ -6730,7 +6732,7 @@ public class MainActivity extends Activity {
 
     private boolean routeWatchRegistered = false;
 
-    /** v1.92: log audio-output changes as they happen. The
+    /** Log audio-output changes as they happen. The
      * 2026-10-26 car dropouts left no trace because nothing recorded
      * the route itself; with this watch, the next dropout's moment
      * shows exactly which device vanished or arrived. Registered
@@ -6758,13 +6760,13 @@ public class MainActivity extends Activity {
                             }
                         }
                     }, null);
-            log("Audio route watch on — output changes will be logged.");
+            log("Audio route watch on: output changes will be logged.");
         } catch (Exception e) {
             // Logging aid only; speech proceeds without it.
         }
     }
 
-    /** v1.92: one-line snapshot of the current outputs, taken at
+    /** One-line snapshot of the current outputs, taken at
      * the start of each fresh readout so a later dropout can be
      * lined up against the route the readout began on. */
     private void logRouteSnapshot() {
@@ -6782,7 +6784,7 @@ public class MainActivity extends Activity {
         } catch (Exception e) { /* snapshot is best-effort */ }
     }
 
-    /** v1.94: is a car connection among the current outputs?
+    /** Is a car connection among the current outputs?
      * Android Auto car mode, or a Bluetooth SCO sink in the device
      * enumeration. The enumeration is the evidence that works: on
      * Stuart's VW the SCO device sits in the outputs list while
@@ -6803,7 +6805,7 @@ public class MainActivity extends Activity {
                         != android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
                     continue;
                 }
-                // v2.06 (car-classifier pack): classify the SCO sink
+                // Classify the SCO sink
                 // instead of treating every SCO sink as a car — the
                 // Clip1 earbud presents as SCO and was paying the
                 // sacrifice + reading as a car. HEADPHONE keeps
@@ -6869,21 +6871,21 @@ public class MainActivity extends Activity {
                                                 SpeechState.start();
                                             }
                                             @Override public void onDone(String utteranceId) {
-                                                // v1.52: per-utterance completion
+                                                // Per-utterance completion
                                                 // logging — a swallowed callback
                                                 // becomes attributable to its
                                                 // utterance in the log.
                                                 log("Utterance done: " + utteranceId);
                                                 SpeechState.stop();
-                                                // v2.00: speech-end stamp for the intro silence reset.
+                                                // Speech-end stamp for the intro silence reset.
                                                 lastSpeechEndMs = System.currentTimeMillis();
-                                                // v1.50: focus release is
+                                                // Focus release is
                                                 // anchored to completions.
                                                 SpeechFocus.utteranceFinished(utteranceId);
                                                 maybeDrainPhraseQueue();
                                             }
                                             @Override public void onError(String utteranceId) {
-                                                // v1.37: synthesis failures were
+                                                // Synthesis failures were
                                                 // invisible in the log; record them.
                                                 log("Phone TTS playback error (utterance "
                                                         + utteranceId + ").");
@@ -6894,7 +6896,7 @@ public class MainActivity extends Activity {
                                             }
                                             @Override public void onStop(String utteranceId,
                                                     boolean interrupted) {
-                                                // v1.52: completion logging (see onDone).
+                                                // Completion logging (see onDone).
                                                 log("Utterance stopped: " + utteranceId
                                                         + (interrupted ? " (interrupted)" : ""));
                                                 SpeechState.stop();
@@ -6930,21 +6932,21 @@ public class MainActivity extends Activity {
             return;
         }
         try {
-            if (flush) log("🔊 Speaking reply with the phone's voice…");
-            // v1.40: capture warmth BEFORE hold() refreshes the timer —
+            if (flush) log("Speaking reply with the phone's voice…");
+            // Capture warmth BEFORE hold() refreshes the timer —
             // warm means speech recently played, so the route is open.
             boolean wasWarm = SpeechFocus.isHeld();
-            // v1.92: route evidence — watch for output changes and
+            // Route evidence — watch for output changes and
             // snapshot the outputs each fresh readout starts on.
             ensureRouteWatch();
             if (!wasWarm) logRouteSnapshot();
-            // v1.36: hold audio focus so an idle BT sink wakes for the
+            // Hold audio focus so an idle BT sink wakes for the
             // head of the utterance instead of only its tail.
             SpeechFocus.hold(MainActivity.this);
-            // v2.00: the speaking line names this utterance's
+            // The speaking line names this utterance's
             // speaker, set where its per-chat profile applies.
             SpeechState.setSpeakerLabel(profile.speakerName);
-            // v2.00: the intro decision — reply read-outs only
+            // The intro decision — reply read-outs only
             // (firstOfSet, never the forced phrase path). The
             // intro is queued below as utterance zero of the set,
             // after any car sacrifice, in this speaker's profile,
@@ -6967,7 +6969,7 @@ public class MainActivity extends Activity {
                     lastSpokenSession = profile.sessionKey;
                 }
             }
-            // v1.94 (Stuart, 2026-10-28): the sacrifice survives ONLY
+            // The sacrifice survives ONLY
             // as a car-connection set start — "first" means the first
             // utterance of a spoken response (walkie turns via flush,
             // external/side replies via speakQueued's firstOfSet,
@@ -6982,13 +6984,13 @@ public class MainActivity extends Activity {
             if (carConn && firstOfSet) {
                 // The sacrifice mirrors the caller's flush flag so
                 // queue semantics don't change; the content queues
-                // directly behind it — no settle, no silence (v1.94).
+                // Directly behind it — no settle, no silence.
                 log("Speaking sacrifice word before content (car connection)…");
                 applyProfile(profile);
                 int firstFlag = flush
                         ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
                         : android.speech.tts.TextToSpeech.QUEUE_ADD;
-                // v1.50: unique utterance IDs + in-flight tracking,
+                // Unique utterance IDs + in-flight tracking,
                 // so SpeechFocus holds until playback completes.
                 String sacrificeId = "walkie-sacrifice-" + (++utteranceSeq);
                 if (localTts.speak(COLD_ROUTE_SACRIFICE, firstFlag,
@@ -6996,7 +6998,7 @@ public class MainActivity extends Activity {
                         == android.speech.tts.TextToSpeech.SUCCESS) {
                     SpeechFocus.utteranceQueued(sacrificeId, flush, true);
                 }
-                // v2.00: the intro rides between the sacrifice and
+                // The intro rides between the sacrifice and
                 // the content — the design's queue order.
                 if (wantIntro) {
                     String introId = "walkie-intro-" + (++utteranceSeq);
@@ -7016,7 +7018,7 @@ public class MainActivity extends Activity {
             } else {
                 // Every other case: speak immediately — no inserted
                 // silence on any route but the car, and never
-                // between sentences (v1.94). The one v2.00 addition
+                // Between sentences. The one v2.00 addition
                 // is the speaker intro: when it fires it takes the
                 // caller's queue flag as utterance zero of the set
                 // and the content queues directly behind it.
@@ -7063,14 +7065,14 @@ public class MainActivity extends Activity {
                     player.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
                         @Override public void onCompletion(android.media.MediaPlayer mp) {
                             SpeechState.stop();
-                            // v2.00: server-MP3 playback is main's
+                            // Server-MP3 playback is main's
                             // speech for intro-tracking purposes.
                             synchronized (introLock) { lastSpokenSession = "main"; }
                             lastSpeechEndMs = System.currentTimeMillis();
                             log("Reply playback finished.");
                             mp.release();
                             if (player == mp) player = null;
-                            // v2.06: a queued phrase plays next.
+                            // A queued phrase plays next.
                             maybeDrainPhraseQueue();
                         }
                     });
@@ -7078,7 +7080,7 @@ public class MainActivity extends Activity {
                     SpeechState.setSpeakerLabel("Alli");
                     SpeechState.start();
                     player.start();
-                    log("🔊 Playing audio…");
+                    log("Playing audio…");
                 } catch (Exception e) {
                     SpeechState.stop();
                     log("Playback failed: " + e.getMessage());
@@ -7087,7 +7089,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ---------- identity (mirrors identity.py) ----------
+    // identity (mirrors identity.py)
 
     void loadOrCreateIdentity() {
         identityMac = prefs.getString("mac", null);
@@ -7108,12 +7110,12 @@ public class MainActivity extends Activity {
         bleName = "MuseGadget" + suffix.toUpperCase();
     }
 
-    // ---------- API probe ----------
+    // API probe
 
     void probeApi() {
         final String token = tokenField.getText().toString().trim();
         if (token.isEmpty()) {
-            log("No token entered yet — get one at gadgets.muse.ai (Account > SDK tokens), paste it above, Save, then Probe.");
+            log("No token entered yet: get one at gadgets.muse.ai (Account > SDK tokens), paste it above, Save, then Probe.");
             return;
         }
         log("Probing " + API_BASE + "/fetch_vms …");
@@ -7196,7 +7198,7 @@ public class MainActivity extends Activity {
                 .replaceAll("(?i)Bearer\\s+\\S+", "Bearer [redacted]");
     }
 
-    // ---------- BLE pairing transport (re-pair mode only) ----------
+    // BLE pairing transport (re-pair mode only)
     // v1.23 removed always-on BLE advertising after the Samsung
     // pairing popups; v1.31 restores it ONLY behind the Re-pair
     // button in Setup & info (3-minute window, then it stops and
@@ -7222,7 +7224,7 @@ public class MainActivity extends Activity {
             // unanswered read is a prime suspect, so log and answer
             // every read instead of leaving it hanging.
             log("** Read request on " + characteristic.getUuid()
-                    + " (offset " + offset + ") — answering empty.");
+                    + " (offset " + offset + "): answering empty.");
             if (gattServer != null) {
                 gattServer.sendResponse(device, requestId,
                         android.bluetooth.BluetoothGatt.GATT_SUCCESS, offset, new byte[0]);
@@ -7233,7 +7235,7 @@ public class MainActivity extends Activity {
         public void onDescriptorReadRequest(BluetoothDevice device,
                 int requestId, int offset,
                 android.bluetooth.BluetoothGattDescriptor descriptor) {
-            log("** Descriptor read on " + descriptor.getUuid() + " — answering 0x0000.");
+            log("** Descriptor read on " + descriptor.getUuid() + ": answering 0x0000.");
             if (gattServer != null) {
                 gattServer.sendResponse(device, requestId,
                         android.bluetooth.BluetoothGatt.GATT_SUCCESS, offset,
@@ -7253,7 +7255,7 @@ public class MainActivity extends Activity {
                 currentDevice = device;
                 connectCount++;
                 log("** A device CONNECTED to our GATT server: " + device.getName()
-                        + " (" + device.getAddress() + ") — connection #" + connectCount);
+                        + " (" + device.getAddress() + "): connection #" + connectCount);
             } else if (newState == BluetoothProfile_STATE_DISCONNECTED) {
                 log("Device disconnected: " + device.getAddress()
                         + (device.equals(currentDevice) ? " (was the current client)" : " (not the current client)"));
@@ -7292,7 +7294,7 @@ public class MainActivity extends Activity {
                                              int offset, byte[] value) {
             clientSubscribed = true;
             log("** Phone subscribed to notifications on " + descriptor.getCharacteristic().getUuid()
-                    + " — it wants to hear pairing replies.");
+                    + ": it wants to hear pairing replies.");
             if (responseNeeded && gattServer != null) {
                 gattServer.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null);
             }
@@ -7344,7 +7346,7 @@ public class MainActivity extends Activity {
      *  the timeout below stops it if nothing connects. */
     void startRePair() {
         if (advertising) {
-            log("Re-pair mode is already on — the phone is advertising as "
+            log("Re-pair mode is already on: the phone is advertising as "
                     + bleName + ".");
             return;
         }
@@ -7359,7 +7361,7 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{
                         android.Manifest.permission.BLUETOOTH_CONNECT,
                         android.Manifest.permission.BLUETOOTH_ADVERTISE}, 44);
-                log("Bluetooth permissions needed for re-pair — grant them,"
+                log("Bluetooth permissions needed for re-pair: grant them,"
                         + " then tap Re-pair again.");
                 return;
             }
@@ -7368,7 +7370,7 @@ public class MainActivity extends Activity {
                 getSystemService(Context.BLUETOOTH_SERVICE);
         btAdapter = bm != null ? bm.getAdapter() : null;
         if (btAdapter == null || !btAdapter.isEnabled()) {
-            log("Re-pair needs Bluetooth ON — turn it on and tap Re-pair again.");
+            log("Re-pair needs Bluetooth ON: turn it on and tap Re-pair again.");
             return;
         }
         try {
@@ -7376,7 +7378,7 @@ public class MainActivity extends Activity {
             btAdapter.setName(bleName);
         } catch (Exception e) {
             log("Could not rename the Bluetooth adapter (" + e.getMessage()
-                    + ") — continuing anyway.");
+                    + "): continuing anyway.");
         }
         try {
             gattServer = bm.openGattServer(this, gattCallback);
@@ -7389,7 +7391,7 @@ public class MainActivity extends Activity {
                                     | android.bluetooth.BluetoothGattCharacteristic
                                             .PROPERTY_WRITE_NO_RESPONSE,
                             android.bluetooth.BluetoothGattCharacteristic.PERMISSION_WRITE);
-            // v1.34: the official gadget server declares TX as
+            // The official gadget server declares TX as
             // ["read", "notify"]. My NOTIFY-only TX meant a TX read
             // was rejected by the Android stack itself
             // (GATT_READ_NOT_PERMITTED) before my callback ever saw
@@ -7425,7 +7427,7 @@ public class MainActivity extends Activity {
             @Override public void onStartSuccess(
                     android.bluetooth.le.AdvertiseSettings settingsInEffect) {
                 advertising = true;
-                log("** Re-pair mode ON — advertising as " + bleName
+                log("** Re-pair mode ON: advertising as " + bleName
                         + " for 3 minutes. In the Muse app, pair a gadget now;"
                         + " pairing popups during this window are expected.");
                 ui.postDelayed(new Runnable() {
@@ -7452,14 +7454,14 @@ public class MainActivity extends Activity {
                             .setConnectable(true)
                             .setTimeout(ADV_TIMEOUT_MS)
                             .build();
-            // v1.32: the advertising packet is capped at 31 bytes.
+            // The advertising packet is capped at 31 bytes.
             // Service UUID (18) + full gadget name (18) + flags (3)
             // = 39, which failed with code 1 (DATA_TOO_LARGE) and
             // the phone never broadcast at all. Split it: the
             // service UUID rides the advertising packet, the name
             // rides the scan response, so both discovery filters
             // (by service, by name) still see the gadget.
-            // v1.34: match the official advertisement exactly — it
+            // Match the official advertisement exactly — it
             // also carries manufacturer data (company 0xFFFF, one
             // zero byte: the "not paired" flag). Packet budget:
             // flags 3 + service UUID 18 + manufacturer 5 = 26 bytes,
@@ -7481,7 +7483,7 @@ public class MainActivity extends Activity {
     }
 
 
-    // ---------- SetupController.Host ----------
+    // SetupController.Host
     final SetupController.Host setupHost = new SetupController.Host() {
         @Override public void log(String msg) { MainActivity.this.log(msg); }
 
@@ -7611,8 +7613,8 @@ public class MainActivity extends Activity {
         }
     };
 
-    // ---------- share ----------
+    // share
 
-    // v1.66: shareReport() deleted with its button — the redacted
+    // ShareReport() deleted with its button — the redacted
     // text report was dead weight once share-as-file took over.
 }

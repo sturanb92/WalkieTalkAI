@@ -75,7 +75,7 @@ public class Pairing {
         this.sdkToken = sdkToken;
     }
 
-    // ---------- helpers ----------
+    // helpers
 
     static String b64urlEncode(byte[] data) {
         return Base64.encodeToString(data, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
@@ -184,7 +184,7 @@ public class Pairing {
                 .getBytes(StandardCharsets.UTF_8);
     }
 
-    // ---------- session state ----------
+    // session state
 
     private boolean expiredLocked() {
         if (state == ST_IDLE || System.currentTimeMillis() <= deadline) return false;
@@ -224,7 +224,7 @@ public class Pairing {
         return o;
     }
 
-    // ---------- hello ----------
+    // hello
 
     public synchronized JSONObject handleHello(JSONObject message) throws PairingError {
         Object version = message.opt("version");
@@ -332,7 +332,7 @@ public class Pairing {
         return out.toByteArray();
     }
 
-    // ---------- records ----------
+    // records
 
     public synchronized String decrypt(JSONObject envelope) throws PairingError {
         if (expiredLocked() || state == ST_IDLE) {
@@ -382,7 +382,7 @@ public class Pairing {
             return new String(plain, StandardCharsets.UTF_8);
         } catch (Exception gcm) {
             diag("DECRYPT FAIL stage=gcm (" + gcm.getClass().getSimpleName() + ": " + gcm.getMessage()
-                    + ") ct=" + ciphertext.length + "B counter=" + counter + " — probing variants (log-only)");
+                    + ") ct=" + ciphertext.length + "B counter=" + counter + ": probing variants (log-only)");
             probeVariants(sealed, counter);
             resetLocked();
             throw new PairingError(ERROR_DECRYPT);
@@ -411,7 +411,7 @@ public class Pairing {
                 return;
             } catch (Exception ignored) {}
         }
-        diag("DIAG: no variant decrypted — keys themselves diverged after record 0");
+        diag("DIAG: no variant decrypted: keys themselves diverged after record 0");
     }
 
     public synchronized JSONObject encryptJson(String plaintext, int generationWanted) {
@@ -452,7 +452,7 @@ public class Pairing {
         }
     }
 
-    // ---------- state transitions ----------
+    // state transitions
 
     public synchronized int handleClientFinished(JSONObject command) {
         boolean exact = command.length() == 1

@@ -22,7 +22,7 @@ public class TokenCheckReceiver extends BroadcastReceiver {
                 context.startService(svc);
             }
         } catch (Exception e) {
-            WalkieWidget.setStatus(context, "Could not start token check — open the app.");
+            WalkieWidget.setStatus(context, "Could not start token check: open the app.");
         }
     }
 }

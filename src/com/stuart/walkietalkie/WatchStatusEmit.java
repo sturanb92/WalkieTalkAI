@@ -8,7 +8,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * v2.08 (Stuart's go, 2026-11-09, via Forge/Echo): mirror the
+ * Mirror the
  * walkie's DISPLAY state text ("Recording", "Speaking", "Thinking",
  * "Ready", "Offline") to the Remote Bridge companion on this same
  * phone, so his watch face can show what the walkie is doing.

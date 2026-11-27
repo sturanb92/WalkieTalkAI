@@ -62,7 +62,7 @@ final class NoiseTransport {
         this.recvCipher = recvCipher;
     }
 
-    // ---------- envelope encoding ----------
+    // envelope encoding
 
     static byte[] encodeHeader(Header h) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -122,7 +122,7 @@ final class NoiseTransport {
         return out.toByteArray();
     }
 
-    // ---------- sending ----------
+    // sending
 
     private List<byte[]> encryptServiceFrameBytes(byte[] serviceFrameBytes) throws Noise.NoiseException {
         byte[] requestBytes = encodeServiceRequest(serviceFrameBytes);
@@ -187,7 +187,7 @@ final class NoiseTransport {
         return encryptServiceFrameBytes(encodeServiceFrame(streamId, 5, encodeReset(1, reason)));
     }
 
-    // ---------- receiving ----------
+    // receiving
 
     /** Returns null when the frame only advances a multi-chunk assembly. */
     Decoded decryptFrame(byte[] ciphertext) throws Noise.NoiseException {

@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 
-/** Widget Mode button lands here (v2.12): cycles the speech mode
+/** Widget Mode button lands here: cycles the speech mode
  *  Firehose → Phrases → Shut up without opening the app. Mirrors
  *  MainActivity.cycleSpeechMode's semantics with the tools a
  *  receiver has: entering Shut up latches silence through

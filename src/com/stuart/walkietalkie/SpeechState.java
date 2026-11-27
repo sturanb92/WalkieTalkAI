@@ -12,7 +12,7 @@ package com.stuart.walkietalkie;
  * bare flag) keeps overlapping/queued utterances correct: speech
  * counts as playing until the LAST queued utterance finishes.
  *
- * v1.52: the counter also heals itself. The speech engine
+ * The counter also heals itself. The speech engine
  * intermittently swallows an utterance's terminal callback entirely
  * (2026-10-25 13:36: a reply and its "over" trailer played, one
  * completion never arrived, and the mic-drop gate stayed on until
@@ -27,7 +27,7 @@ public class SpeechState {
     public static volatile boolean speaking = false;
     private static int active = 0;
 
-    // v2.00: who is speaking, for the on-screen line ("Alli is
+    // Who is speaking, for the on-screen line ("Alli is
     // speaking…" / "<lane> is speaking…"). Set by the speak funnel
     // wherever the utterance's per-chat profile applies; read by the
     // presence renderer only while {@link #speaking} is true. Best
@@ -69,7 +69,7 @@ public class SpeechState {
     public static synchronized void stop() {
         if (active > 0) active--;
         speaking = active > 0;
-        // v2.09 (the Nov 9-10 feedback loop): the counter hitting
+        // The counter hitting
         // zero is a LOGICAL event; the sound itself tails off after
         // it (route latency, engine buffers, the gap before the next
         // queued sentence). Recorders must keep dropping through the
@@ -84,7 +84,7 @@ public class SpeechState {
         HANDLER.removeCallbacks(WATCHDOG);
     }
 
-    /** v2.11 (the Repeat fix): a speech path is being DESTROYED
+    /** A speech path is being DESTROYED
      *  mid-play. Balance the counter exactly like stop(), but do
      *  not trust the bare tail guard: the destroyed engine's sound
      *  can outlive the destruction seam, so the guard covers the
@@ -97,7 +97,7 @@ public class SpeechState {
         rearmWatchdog();
     }
 
-    // ---- v2.09: acoustic guard ------------------------------------
+    // Acoustic guard
     // The mic-drop gate used to trust the speaking counter alone.
     // Two Nov 9-10 failures share one shape: speech SOUNDED while
     // the counter read false — the record-start reset (v1.94, kept:
@@ -128,7 +128,7 @@ public class SpeechState {
                 || android.os.SystemClock.elapsedRealtime() < guardUntilMs;
     }
 
-    // v1.72: the silence latch (the "shut up" fix). Interrupting
+    // The silence latch (the "shut up" fix). Interrupting
     // speech used to stop only the utterance playing at that
     // instant — queued sentences and the reply's still-streaming
     // chunks started her talking again, and a spoken "shut up"

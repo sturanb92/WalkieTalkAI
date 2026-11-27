@@ -12,7 +12,7 @@ import android.os.IBinder;
 import android.os.Looper;
 
 /**
- * Widget Token check (v1.43): sends the token question over the live
+ * Widget Token check: sends the token question over the live
  * gadget link and lets Alli's spoken reply carry the percentage.
  * Short-lived foreground service; never opens the app. If the link
  * is down it says so on the widget instead of failing silently.
@@ -53,7 +53,7 @@ public class TokenCheckService extends Service {
             LinkClient client = LinkHolder.client;
             if (client == null || !client.isRegistered()) {
                 WalkieWidget.setStatus(this,
-                        "Walkie link is down — open the app to connect.");
+                        "Walkie link is down: open the app to connect.");
                 stopSelf();
                 return;
             }
@@ -61,13 +61,13 @@ public class TokenCheckService extends Service {
             String result = client.sendChat(QUESTION);
             if (result != null && result.startsWith("not registered")) {
                 WalkieWidget.setStatus(this,
-                        "Walkie link is down — open the app to connect.");
+                        "Walkie link is down: open the app to connect.");
             } else {
                 WalkieWidget.setStatus(this,
-                        "Token question sent — Alli will answer aloud…");
+                        "Token question sent. Alli will answer aloud…");
             }
         } catch (Exception e) {
-            WalkieWidget.setStatus(this, "Token check failed — open the app.");
+            WalkieWidget.setStatus(this, "Token check failed: open the app.");
         }
         stopSelf();
     }

@@ -68,7 +68,7 @@ public class SetupController {
         });
     }
 
-    // ---------- transport ----------
+    // transport
 
     public void onWrite(byte[] packet) {
         final byte[] message = assemblerFeed(packet);
@@ -128,7 +128,7 @@ public class SetupController {
         return out;
     }
 
-    // ---------- dispatch (mirrors ble_setup.handle_message) ----------
+    // dispatch (mirrors ble_setup.handle_message)
 
     void handleMessage(byte[] raw, boolean decrypted) {
         JSONObject command;
@@ -202,7 +202,7 @@ public class SetupController {
             return;
         }
         plaintextBlocked = true;
-        host.log("Handshake OK — sending pairing_ready (session " + ready.optString("session_id") + ")");
+        host.log("Handshake OK: sending pairing_ready (session " + ready.optString("session_id") + ")");
         sendJson(ready);
     }
 
@@ -285,7 +285,7 @@ public class SetupController {
         credentials.apiUrl = text(command, "api_url");
         credentials.apiUrlV2 = text(command, "api_url_v2");
         credentials.noiseHost = text(command, "noise_host");
-        host.log("Provision received (fields: access_token, refresh_token, username, api urls, noise host) — verifying with the API…");
+        host.log("Provision received (fields: access_token, refresh_token, username, api urls, noise host): verifying with the API…");
         new Thread(new Runnable() {
             @Override public void run() { runProvision(credentials, generation); }
         }, "provision").start();
@@ -309,14 +309,14 @@ public class SetupController {
                 return;
             }
             sendStatus("auth_ok", generation);
-            host.log("** SETUP COMPLETE — device token saved **");
+            host.log("** SETUP COMPLETE: device token saved **");
             host.onSetupComplete();
         } finally {
             synchronized (this) { provisioning = false; }
         }
     }
 
-    // ---------- sending ----------
+    // sending
 
     void sendStatus(String status, int generation) {
         JSONObject envelope = pairing.encryptStatus(status, generation);

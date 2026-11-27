@@ -88,7 +88,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
                     .getDisplayMetrics().density + 0.5f);
         }
 
-        // ---------- the plate (#2) ----------
+        // the plate (#2)
         //
         // A floating chip of the field, bottom-anchored — not a
         // sheet, not a dialog. Three elements only: the 60dp
@@ -225,7 +225,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
             return wrap;
         }
 
-        /** v1.83: the session window took the full screen on
+        /** The session window took the full screen on
          *  Stuart's Flip, stretching the chip's field over the
          *  app he invoked from ("opaque — not useful"). Pin the
          *  session dialog to the bottom at wrap height, clear
@@ -278,7 +278,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
             if (on) ui.postDelayed(breathTick, 650);
         }
 
-        // ---------- session lifecycle ----------
+        // session lifecycle
 
         @Override
         public void onShow(Bundle args, int showFlags) {
@@ -325,7 +325,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
             } catch (Exception ignored) {}
         }
 
-        // ---------- screen text (#3) ----------
+        // screen text (#3)
 
         @Override
         public void onHandleAssist(AssistState state) {
@@ -390,7 +390,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
             return false;
         }
 
-        // ---------- recognition (#2/#4 ears) ----------
+        // recognition (#2/#4 ears)
 
         private void startListening() {
             if (handled) return;
@@ -411,7 +411,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
             }
         }
 
-        /** v1.84 (Stuart): while the plate is listening, a tap
+        /** While the plate is listening, a tap
          *  means "I'm done" — stopListening finalizes what it
          *  has and onResults drives the turn from there. At any
          *  other time a tap keeps its meaning: the full app. */
@@ -478,7 +478,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
             }
         }
 
-        // ---------- the turn ----------
+        // the turn
 
         private void handleUtterance(final String said) {
             if (handled) return;
@@ -525,7 +525,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
                             } else {
                                 setBreathing(false);
                                 setPlate("NOT DONE", RING_ERROR,
-                                        "Not sent — tap the plate for the app");
+                                        "Not sent: tap the plate for the app");
                             }
                         }
                     });
@@ -556,7 +556,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
                 } else {
                     setBreathing(false);
                     setPlate("THINKING", RING_THINK,
-                            "Still going — tap the plate for the app");
+                            "Still going: tap the plate for the app");
                 }
             }
         };
@@ -581,7 +581,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
             }, 400);
         }
 
-        // ---------- phrase speech (#4) ----------
+        // phrase speech (#4)
 
         @Override
         public void speak(final String text, final String sfx) {

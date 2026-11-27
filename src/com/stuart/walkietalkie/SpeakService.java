@@ -29,7 +29,7 @@ public class SpeakService extends Service {
     private static final String CHANNEL = "repeat_speak";
     private static final int NOTIF_ID = 3001;
 
-    // v2.11 (the Repeat fix): every starter names itself in this
+    // Every starter names itself in this
     // extra, and onStartCommand logs the trigger before any play
     // starts — a play with no trigger line before it is a defect
     // by definition (the Nov 9 incident shape).
@@ -38,21 +38,21 @@ public class SpeakService extends Service {
     private TextToSpeech tts;
     private MediaPlayer player;
     private Handler handler;
-    // v1.51: true while this service's utterance has started and
+    // True while this service's utterance has started and
     // not yet finished — guards the SpeechState counter so this
     // service only ever stops what it started (see the listener).
     private boolean utteranceActive = false;
-    // v2.11: true while this service's stored-MP3 play is sounding.
+    // True while this service's stored-MP3 play is sounding.
     // Before v2.11 the MP3 path never bracketed SpeechState at
     // all, so an MP3 repeat was invisible to the capture-drop
     // accounting for its whole life.
     private boolean playerActive = false;
-    // v2.11: set synchronously the moment a play is committed to,
+    // Set synchronously the moment a play is committed to,
     // before any async engine init — a second trigger arriving
     // while a play is starting or sounding is logged and ignored,
     // never stacked into a second play.
     private boolean playActive = false;
-    // v2.11: the current TTS play's character count, for the
+    // The current TTS play's character count, for the
     // destruction cover estimate in onDestroy.
     private int utteranceChars = 0;
 
@@ -62,7 +62,7 @@ public class SpeakService extends Service {
         utteranceActive = false;
         SpeechState.stop();
         LogStore.appendLine("SpeakService utterance " + how
-                + " — speech state balanced.");
+                + ": speech state balanced.");
     }
 
     /** Balance this service's MP3 SpeechState start, exactly once. */
@@ -71,7 +71,7 @@ public class SpeakService extends Service {
         playerActive = false;
         SpeechState.stop();
         LogStore.appendLine("SpeakService audio " + how
-                + " — speech state balanced.");
+                + ": speech state balanced.");
     }
 
     @Override
@@ -87,14 +87,14 @@ public class SpeakService extends Service {
         handler = new Handler(Looper.getMainLooper());
         startAsForeground();
 
-        // v2.11: one play per trigger. A trigger that arrives
+        // One play per trigger. A trigger that arrives
         // while a play is starting or sounding is logged and
         // ignored — before v2.11 it stacked a second engine on
         // top of the first, which is the re-fired-reply shape the
         // Nov 9 log showed with no accountable trigger.
         if (playActive) {
             LogStore.appendLine("SpeakService: Repeat trigger from "
-                    + source + " ignored — a Repeat play is already"
+                    + source + " ignored: a Repeat play is already"
                     + " sounding (one play per trigger).");
             return START_NOT_STICKY;
         }
@@ -111,20 +111,20 @@ public class SpeakService extends Service {
         String text = prefs.getString("last_reply_text", "");
         int chars = text != null ? text.length() : 0;
 
-        // v2.11: the trigger line lands BEFORE the play starts,
+        // The trigger line lands BEFORE the play starts,
         // naming its source and the utterance's size, so a play
         // with silence before it is visible in the log at once.
         if ("mp3".equals(kind) && mp3 != null && mp3.length() > 0 && new File(mp3).exists()) {
             LogStore.appendLine("SpeakService: Repeat play triggered by "
-                    + source + " — stored audio, " + chars + " chars of text.");
+                    + source + ": stored audio, " + chars + " chars of text.");
             playMp3(mp3);
         } else if (text != null && text.length() > 0) {
             LogStore.appendLine("SpeakService: Repeat play triggered by "
-                    + source + " — " + chars + " chars.");
+                    + source + ": " + chars + " chars.");
             speakText(text);
         } else {
             LogStore.appendLine("SpeakService: Repeat play triggered by "
-                    + source + " — nothing stored yet.");
+                    + source + ": nothing stored yet.");
             speakText("Nothing to repeat yet.");
         }
         return START_NOT_STICKY;
@@ -173,7 +173,7 @@ public class SpeakService extends Service {
                 }
             });
             player.prepare();
-            // v2.11: the MP3 repeat now registers in the same
+            // The MP3 repeat now registers in the same
             // capture-drop accounting as every other speech path,
             // from play start until completion / error / stop —
             // before v2.11 it played entirely outside the gate.
@@ -224,7 +224,7 @@ public class SpeakService extends Service {
                             balanceUtterance("error");
                             stopSelf();
                         }
-                        // v1.51: the missing callback. An interrupted
+                        // The missing callback. An interrupted
                         // utterance (service destroyed, safety-net
                         // stop, engine stop) reports onStop, not
                         // onDone/onError — without this, its
@@ -250,10 +250,10 @@ public class SpeakService extends Service {
 
     @Override
     public void onDestroy() {
-        // v1.51: if the engine swallows every callback during
+        // If the engine swallows every callback during
         // shutdown, balance the counter here so a destroyed service
         // can never leave SpeechState.speaking stuck on.
-        // v2.11: the balance no longer declares silence at the
+        // The balance no longer declares silence at the
         // destruction seam. A destroyed engine's sound can outlive
         // the service, so the guard is armed for the play's
         // plausible remaining life instead of the bare tail —
@@ -264,7 +264,7 @@ public class SpeakService extends Service {
                     Math.min(120000L, utteranceChars * 70L));
             SpeechState.stopAfterDestroy(coverMs);
             LogStore.appendLine("SpeakService destroyed mid-utterance"
-                    + " — destruction during play; guard armed for "
+                    + ": destruction during play; guard armed for "
                     + coverMs + " ms to cover the play's remaining"
                     + " life (no early balance).");
         }
@@ -280,7 +280,7 @@ public class SpeakService extends Service {
             playerActive = false;
             SpeechState.stopAfterDestroy(coverMs);
             LogStore.appendLine("SpeakService destroyed mid-audio"
-                    + " — destruction during play; guard armed for "
+                    + ": destruction during play; guard armed for "
                     + coverMs + " ms to cover the play's remaining"
                     + " life (no early balance).");
         }

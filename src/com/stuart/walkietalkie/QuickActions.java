@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * v1.82 (assistant capability #4): spoken commands the phone
+ * Spoken commands the phone
  * handles itself, with no chat round-trip — a timer, an alarm,
  * a speech-mode switch, a phrase from the bank. Matching is
  * deliberately narrow: anything that doesn't clearly match
@@ -122,7 +122,7 @@ final class QuickActions {
         // speechMode(); its tray cell catches up on next resume.
         ctx.getSharedPreferences("walkie", Context.MODE_PRIVATE)
                 .edit().putInt("speech_mode", mode).apply();
-        // v2.22: every mode change logs with its source — this
+        // Every mode change logs with its source — this
         // path (a spoken / typed quick action) used to be silent.
         LogStore.appendLine("Quick action: speech mode set to "
                 + MainActivity.modeName(mode) + ".");

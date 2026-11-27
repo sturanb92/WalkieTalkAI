@@ -6,7 +6,7 @@ import android.media.AudioFormat;
 import android.media.AudioTrack;
 
 /**
- * v1.72: the ONLY two sound effects in the app, Habitica-bound by
+ * The ONLY two sound effects in the app, Habitica-bound by
  * design (Stuart, 2026-10-26 00:17 — exactly two, not to be reused
  * creatively elsewhere): a soft chime on a Habitica score and a
  * flourish on a Habitica level-up. Synthesized sine tones with a

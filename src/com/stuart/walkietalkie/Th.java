@@ -3,7 +3,7 @@ package com.stuart.walkietalkie;
 import android.content.SharedPreferences;
 
 /**
- * v2.14: the theme table — Palette's ruling of 2026-11-17
+ * The theme table — Palette's ruling of 2026-11-17
  * (walkie-mockups/WALKIE-V214-THEME-GLYPH-CONSOLE-RULING).
  * Six themes, five roles each: background, card, text, accent,
  * hero (the Talk/widget primary fill). Blue is the DEFAULT

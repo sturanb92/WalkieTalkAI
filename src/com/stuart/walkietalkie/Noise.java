@@ -33,7 +33,7 @@ final class Noise {
         @Override public byte[] nextPrivate() { return X25519.generatePrivate(); }
     };
 
-    // ---------- primitives ----------
+    // primitives
 
     static byte[] sha256(byte[]... parts) {
         try {
@@ -92,7 +92,7 @@ final class Noise {
         }
     }
 
-    // ---------- CipherState ----------
+    // CipherState
 
     static final class CipherState {
         private byte[] key; // null = unkeyed
@@ -117,7 +117,7 @@ final class Noise {
         }
     }
 
-    // ---------- SymmetricState ----------
+    // SymmetricState
 
     private static final class SymmetricState {
         private byte[] ck;
@@ -168,7 +168,7 @@ final class Noise {
         byte[] handshakeHash() { return h.clone(); }
     }
 
-    // ---------- XX initiator ----------
+    // XX initiator
 
     static final class Initiator {
         private final SymmetricState ss = new SymmetricState();

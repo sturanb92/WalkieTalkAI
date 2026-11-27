@@ -15,7 +15,7 @@ import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
 /**
- * Optional global volume-key control (v1.11), enabled by Stuart in
+ * Optional global volume-key control, enabled by Stuart in
  * Settings -> Accessibility -> Installed apps. While enabled:
  *   Vol Down = talk (tap toggles recording, hold is walkie mode,
  *              press while recording stops and sends on release)
@@ -42,7 +42,7 @@ public class WalkieKeyService extends AccessibilityService {
         }
     };
 
-    // v2.14 (Stuart): while the keys are live, a persistent
+    // While the keys are live, a persistent
     // status notification says so — outside the app there was no
     // way to tell whether the volume keys were walkie keys or
     // volume. The shade entry is the reliable surface (One UI
@@ -70,7 +70,7 @@ public class WalkieKeyService extends AccessibilityService {
     }
 
     private void postKeysStatus() {
-        // v2.21 (Stuart: "too many ongoing notifications"): the
+        // The
         // keys status row is gone — the state lives on the
         // app’s KEYS chip. This call now only clears a row an
         // older build may have left behind.

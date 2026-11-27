@@ -115,7 +115,7 @@ public class MonitorService extends Service {
     }
 
     /**
-     * Persistence watchdog (v1.12): the signal must stay a regular,
+     * Persistence watchdog: the signal must stay a regular,
      * non-ongoing notification (Muse's feed cannot see ongoing ones),
      * which means it can be swiped away or cleared. While headphones
      * are connected, re-post it if it has gone missing; if it is still
@@ -149,7 +149,7 @@ public class MonitorService extends Service {
         registerBtReceiver();
         acquireProfileProxies();
         handler.post(poll);
-        // v2.03: the Pebble bridge rides this service's liveness.
+        // The Pebble bridge rides this service's liveness.
         PebbleBridge.start(getApplicationContext());
     }
 
@@ -353,7 +353,7 @@ public class MonitorService extends Service {
             for (AudioDeviceInfo info : outs) {
                 int t = info.getType();
                 if (t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
-                    // v2.06 (car-classifier pack): a SCO output is
+                    // A SCO output is
                     // CLASSIFIED, not assumed to be headphones — a car
                     // kit on SCO must not post the signal, and earbuds
                     // on SCO must not read as a car at the speech gate.

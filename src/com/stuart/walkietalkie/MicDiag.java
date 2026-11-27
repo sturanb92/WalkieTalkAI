@@ -1,7 +1,7 @@
 package com.stuart.walkietalkie;
 
 /**
- * Microphone diagnostics for the recorders (v1.49). The Oct 24
+ * Microphone diagnostics for the recorders. The Oct 24
  * mic-dead episodes captured ZERO samples with no error anywhere —
  * AudioRecord failed silently, so the log could only say "too
  * short". This describes the recorder's state, its routed input

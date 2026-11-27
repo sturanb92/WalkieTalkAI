@@ -1,7 +1,7 @@
 package com.stuart.walkietalkie;
 
 /**
- * Cleans a chat reply for text-to-speech (v1.13). My replies contain
+ * Cleans a chat reply for text-to-speech. My replies contain
  * markdown — emphasis asterisks, bullet markers, links — which TTS
  * engines stumble over, flattening the prosody. This strips the
  * markup while keeping the words, so any engine sounds more natural.
@@ -14,7 +14,7 @@ public class SpeechText {
     public static String clean(String text) {
         if (text == null) return null;
         String s = text;
-        // v2.09 (Stuart, 2026-11-10): machine tokens are never
+        // Machine tokens are never
         // speech. Replies can carry bracketed control spans — the
         // options-widget token [[hatch_widget:widget-<uuid>]] was
         // read aloud as random-sounding values because cleanup had
@@ -40,7 +40,7 @@ public class SpeechText {
         s = stripEmoji(s);
         // Newlines become spaces; collapse runs of whitespace.
         s = s.replaceAll("\\s+", " ").trim();
-        // v1.96 (Stuart): the bound engine parks on a colon — a
+        // The bound engine parks on a colon — a
         // clause-break pause far longer than a comma's. Soften
         // ": " to ", " in SPEECH text only (display text never
         // passes through here); colons with no following space
@@ -50,7 +50,7 @@ public class SpeechText {
     }
 
     /**
-     * Split complete text into sentence-sized chunks for speaking (v1.48).
+     * Split complete text into sentence-sized chunks for speaking.
      * Same boundary rule as LinkClient's live drain: a sentence ends at
      * . ! ? or a newline followed by whitespace/end. Fragments under 8
      * chars merge with what follows, so abbreviations and one-word
@@ -62,7 +62,7 @@ public class SpeechText {
      * Separate utterances queue back-to-back with short gaps instead,
      * and each sentence gets its own warmth/sacrifice check.
      */
-    /** v1.97: an utterance that ends a paragraph absorbs the next
+    /** An utterance that ends a paragraph absorbs the next
      *  one while it stays under this cap, so a paragraph break
      *  doesn't pay a fresh synthesis startup when the text either
      *  side of the break is short. LinkClient's live drain mirrors
@@ -107,7 +107,7 @@ public class SpeechText {
         }
         String tail = t.substring(Math.min(i, t.length())).trim();
         if (!tail.isEmpty()) { raw.add(tail); rawPara.add(false); }
-        // Merge pass 1 (v1.48): fragments under 8 chars join
+        // Merge pass 1: fragments under 8 chars join
         // forward; an emitted utterance keeps the paragraph flag
         // of its LAST fragment.
         java.util.List<Boolean> outPara = new java.util.ArrayList<>();
@@ -124,7 +124,7 @@ public class SpeechText {
             }
         }
         if (cur.length() > 0) { out.add(cur.toString()); outPara.add(curPara); }
-        // Merge pass 2 (v1.97): a paragraph-final utterance
+        // Merge pass 2: a paragraph-final utterance
         // absorbs the next utterance while under the cap — the
         // paragraph join then happens inside one synthesis
         // instead of paying a fresh startup at the break.
@@ -206,7 +206,7 @@ public class SpeechText {
                         return "voice=" + v.getName() + " (set " + r + ")";
                     }
                 }
-                // v1.99: a pinned voice the bound engine doesn't
+                // A pinned voice the bound engine doesn't
                 // expose (engine changed, voice pack removed) must
                 // fall back to the engine's default OUT LOUD in the
                 // log — never silently keep whatever voice a previous
@@ -217,11 +217,11 @@ public class SpeechText {
                     catch (Exception e) { /* fallback still applies */ }
                     int r = engine.setVoice(fb);
                     return "chosen voice not exposed by engine: " + chosenName
-                            + " — fell back to default voice=" + fb.getName()
+                            + ": fell back to default voice=" + fb.getName()
                             + " (set " + r + ")";
                 }
                 return "chosen voice not exposed by engine: " + chosenName
-                        + " — and the engine reports no default voice";
+                        + ": and the engine reports no default voice";
             }
             android.speech.tts.Voice def = engine.getDefaultVoice();
             if (def != null) {
@@ -235,7 +235,7 @@ public class SpeechText {
     }
 
     /**
-     * v1.99: display family for a voice name, or "" when the name
+     * Display family for a voice name, or "" when the name
      * carries no known family. Marmalade names its voices
      * "<family>-direct-<ver>:<speaker>" (kokoro-direct-v1_0:af_sarah);
      * other engines' names pass through unfamilied.
@@ -252,7 +252,7 @@ public class SpeechText {
     }
 
     /**
-     * v1.99: the human label for a voice name — "af_sarah" becomes
+     * The human label for a voice name — "af_sarah" becomes
      * "Sarah", "am_echo" becomes "Echo", Kitten's plain "Bella" stays
      * "Bella". Names outside the Marmalade pattern are returned
      * unchanged, so Google/Samsung catalogs are never mangled.
@@ -271,7 +271,7 @@ public class SpeechText {
         return Character.toUpperCase(tail.charAt(0)) + tail.substring(1);
     }
 
-    /** v1.99: sort key that groups a picker list by family, then name. */
+    /** Sort key that groups a picker list by family, then name. */
     public static String voiceSortKey(String name) {
         String fam = voiceFamily(name);
         return (fam.isEmpty() ? "zzz" : fam) + "|" + prettyVoice(name);

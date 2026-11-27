@@ -6,7 +6,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 
 /**
- * App-wide setup (v1.26): initializes the persistent LogStore and
+ * App-wide setup: initializes the persistent LogStore and
  * installs the crash-catcher. Living in the Application class
  * matters: the reported crashes happen while the app sits idle in
  * the background, when no Activity may exist — a handler installed
@@ -27,7 +27,7 @@ public class WalkieApp extends Application {
                     StringWriter sw = new StringWriter();
                     e.printStackTrace(new PrintWriter(sw));
                     StringBuilder sb = new StringBuilder();
-                    sb.append("WALKIE CRASH — ").append(LogStore.stamp()).append("\n");
+                    sb.append("WALKIE CRASH: ").append(LogStore.stamp()).append("\n");
                     sb.append("App: ").append(LogStore.version(app)).append("\n");
                     sb.append("Thread: ").append(t.getName()).append("\n\n");
                     sb.append(sw.toString());
