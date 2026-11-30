@@ -1,30 +1,6 @@
 package com.stuart.walkietalkie;
 
-/**
- * Audio focus for autospeak playback. The 09:00 report showed
- * a reply starting inaudible on car Bluetooth, its tail only becoming
- * audible after a dictation-mic tap switched the audio path: speech
- * was playing with no focus held, so an idle BT sink never woke for
- * the head of the utterance. Holding transient MAY_DUCK focus while
- * speaking wakes the route first; the focus is released 5 s after the
- * last speak call, so a burst of queued utterances keeps it throughout.
- * Mirrors AudioDuck's request pattern (API 26+ request object, legacy
- * fallback below that).
- *
- * The release is anchored to playback completion, not to the
- * speak call. The 2026-10-25 06:34 log proved the old anchor loses
- * speech: focus released exactly 5 s after the speak calls while a
- * ~155-char chunk was still playing, and everything after the
- * paragraph break at that moment was inaudible (zero TTS errors —
- * the engine played it into a route the app had let go). Now the
- * speaker registers each queued utterance (utteranceQueued) and
- * reports each completion (utteranceFinished); the 5 s release
- * countdown starts only when no utterance remains in flight. A
- * watchdog force-releases if completions stop arriving, so a wedged
- * engine can never hold focus forever. Utterances are tracked by ID
- * (unique per speak call) so a stale completion for an utterance a
- * flush already discarded is a no-op, not a miscount.
- */
+/** Transient MAY_DUCK focus while speaking wakes the route; released 5 s after the last utterance finishes (watchdog backstop). */
 public class SpeechFocus {
 
     private static android.media.AudioFocusRequest request;
@@ -32,12 +8,7 @@ public class SpeechFocus {
     private static boolean held = false;
     private static boolean lastGain = false;
 
-    /**
-     * True when the phone is in car mode (Android Auto) — v1.38.
-     * Framework-only: UiModeManager, no Car library needed. AA media
-     * is not A2DP/SCO/wired-headset, which is why the route check
-     * read false in the car while voice mode showed ON.
-     */
+    /** True in Android Auto car mode. */
     static boolean carMode(android.content.Context ctx) {
         try {
             if (ctx == null) return false;
@@ -71,20 +42,7 @@ public class SpeechFocus {
         @Override public void run() { watchdogRelease(); }
     };
 
-    /**
-     * (Re)arm the release timers to match the in-flight set: while
-     * utterances are in flight only the watchdog runs; once none
-     * remain, the normal 5 s tail release applies. Callers hold the
-     * class lock.
-     */
-    // A spoken SET (one reply, however many sentence
-    // utterances) holds focus across its inter-sentence gaps. The
-    // 5 s tail used to start whenever the in-flight set emptied —
-    // which happens between sentences of a live-streamed reply —
-    // so the route cooled mid-reply and the next sentence's head
-    // re-paid the wake. While a set is open, emptying the queue
-    // arms a longer SET_TAIL release instead; a new utterance
-    // inside the tail cancels it via rearmTimers as usual.
+    /** An open spoken set holds focus across sentence gaps with a longer tail. */
     private static boolean setOpen = false;
     private static final long SET_TAIL_MS = 20000;
 

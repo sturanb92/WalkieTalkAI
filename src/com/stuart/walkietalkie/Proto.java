@@ -3,12 +3,7 @@ package com.stuart.walkietalkie;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 
-/**
- * The tiny slice of protobuf the Muse noise envelope needs — a mirror of
- * musegadget/noise/_proto.py: varints (signed values pass through as their
- * two's-complement uint64, as protobuf int64/int32 fields do) and
- * length-delimited fields. No codegen, ten wire ops.
- */
+/** Minimal protobuf for the Muse noise envelope (varints, length-delimited). */
 final class Proto {
     private Proto() {}
 

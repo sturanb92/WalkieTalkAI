@@ -1,26 +1,12 @@
 package com.stuart.walkietalkie;
 
-/**
- * Cleans a chat reply for text-to-speech. My replies contain
- * markdown — emphasis asterisks, bullet markers, links — which TTS
- * engines stumble over, flattening the prosody. This strips the
- * markup while keeping the words, so any engine sounds more natural.
- * Applied ONLY at speak time: the stored/displayed reply text is
- * untouched. Pure local string work on sentence-sized chunks; it
- * adds no buffering and does not change speech rate or pitch.
- */
+/** Clean reply markdown for TTS at speak time only. */
 public class SpeechText {
 
     public static String clean(String text) {
         if (text == null) return null;
         String s = text;
-        // Machine tokens are never
-        // speech. Replies can carry bracketed control spans — the
-        // options-widget token [[hatch_widget:widget-<uuid>]] was
-        // read aloud as random-sounding values because cleanup had
-        // no rule for it. Strip every [[...]] span, an unterminated
-        // trailing span (a token straddling a stream chunk), and an
-        // orphan "]]" left when a chunk split a token in two.
+        // Strip [[...]] control spans, an unterminated trailing span and an orphan "]]".
         s = s.replaceAll("\\[\\[[^\\]]*\\]\\]", " ");
         s = s.replaceAll("\\[\\[[^\\]]*$", " ");
         s = s.replace("]]", " ");
@@ -40,33 +26,12 @@ public class SpeechText {
         s = stripEmoji(s);
         // Newlines become spaces; collapse runs of whitespace.
         s = s.replaceAll("\\s+", " ").trim();
-        // The bound engine parks on a colon — a
-        // clause-break pause far longer than a comma's. Soften
-        // ": " to ", " in SPEECH text only (display text never
-        // passes through here); colons with no following space
-        // ("17:45") are untouched.
+        // Soften ": " to ", " in speech text (avoids a long pause); "17:45" untouched.
         s = s.replace(": ", ", ");
         return s;
     }
 
-    /**
-     * Split complete text into sentence-sized chunks for speaking.
-     * Same boundary rule as LinkClient's live drain: a sentence ends at
-     * . ! ? or a newline followed by whitespace/end. Fragments under 8
-     * chars merge with what follows, so abbreviations and one-word
-     * sentences don't become staccato single-word utterances; the
-     * unterminated tail is always emitted. External/side replies used
-     * to speak as one utterance, so the engine's own pauses at
-     * sentence ends could stretch long, and a mid-utterance pause
-     * could re-cold the route and eat the next sentence's head.
-     * Separate utterances queue back-to-back with short gaps instead,
-     * and each sentence gets its own warmth/sacrifice check.
-     */
-    /** An utterance that ends a paragraph absorbs the next
-     *  one while it stays under this cap, so a paragraph break
-     *  doesn't pay a fresh synthesis startup when the text either
-     *  side of the break is short. LinkClient's live drain mirrors
-     *  the same cap — keep the two in sync. */
+    /** A paragraph-final utterance absorbs the next while under this cap; LinkClient mirrors it. */
     static final int PARAGRAPH_MERGE_CAP = 160;
 
     public static java.util.List<String> splitSentences(String text) {
@@ -124,19 +89,11 @@ public class SpeechText {
             }
         }
         if (cur.length() > 0) { out.add(cur.toString()); outPara.add(curPara); }
-        // Merge pass 2: a paragraph-final utterance
-        // absorbs the next utterance while under the cap — the
-        // paragraph join then happens inside one synthesis
-        // instead of paying a fresh startup at the break.
+        // Merge pass 2: absorb across paragraph breaks.
         return absorbParagraphs(out, outPara);
     }
 
-    /** The paragraph absorb pass, shared by splitSentences and
-     *  LinkClient's drain (v1.98: the drain's FINAL pass needs it
-     *  too — short replies are held whole under the 350-char
-     *  marker rule and cut entirely in the final drain, where the
-     *  v1.97 hold could never join them). An utterance flagged
-     *  paragraph-final absorbs the next while under the cap. */
+    /** Paragraph absorb pass, shared with LinkClient's final drain. */
     public static java.util.List<String> absorbParagraphs(
             java.util.List<String> chunks, java.util.List<Boolean> paraFlags) {
         java.util.List<String> merged = new java.util.ArrayList<>();
@@ -153,16 +110,7 @@ public class SpeechText {
         return merged;
     }
 
-    /**
-     * Sets the engine's language to the one chosen on Android's
-     * Text-to-speech settings screen (secure key tts_default_locale),
-     * falling back to plain English. Without an explicit language,
-     * requests carry the device locale (en-CA / en-US) and SherpaTTS
-     * answers with a different voice model than the one configured
-     * in its app — the settings screen's Play button uses the
-     * configured language, which is why it can sound like a
-     * completely different voice. Returns a note for logging.
-     */
+    /** Set the engine language from tts_default_locale (fallback English) so the configured voice is used. */
     public static String applySystemLanguage(android.content.Context ctx,
             android.speech.tts.TextToSpeech engine) {
         try {
@@ -183,14 +131,7 @@ public class SpeechText {
         }
     }
 
-    /**
-     * Pins the engine's voice: the voice explicitly chosen in the
-     * walkie's settings if one is saved, otherwise the engine's own
-     * default voice. The system TTS screen's Play button speaks with
-     * the engine's default voice, while bare language matching made
-     * SherpaTTS serve a different model — so pin the voice itself.
-     * Returns a note for logging.
-     */
+    /** Pin the chosen voice, else the engine default. */
     public static String applyVoice(android.content.Context ctx,
             android.speech.tts.TextToSpeech engine, String chosenName) {
         try {
@@ -206,11 +147,7 @@ public class SpeechText {
                         return "voice=" + v.getName() + " (set " + r + ")";
                     }
                 }
-                // A pinned voice the bound engine doesn't
-                // expose (engine changed, voice pack removed) must
-                // fall back to the engine's default OUT LOUD in the
-                // log — never silently keep whatever voice a previous
-                // chat left on the shared instance.
+                // Fall back to the engine default voice, and log it.
                 android.speech.tts.Voice fb = engine.getDefaultVoice();
                 if (fb != null) {
                     try { engine.setLanguage(fb.getLocale()); }
@@ -234,12 +171,7 @@ public class SpeechText {
         }
     }
 
-    /**
-     * Display family for a voice name, or "" when the name
-     * carries no known family. Marmalade names its voices
-     * "<family>-direct-<ver>:<speaker>" (kokoro-direct-v1_0:af_sarah);
-     * other engines' names pass through unfamilied.
-     */
+    /** Voice family from a Marmalade name ("<family>-direct-<ver>:<speaker>"), else "". */
     public static String voiceFamily(String name) {
         if (name == null) return "";
         int colon = name.indexOf(':');
@@ -251,12 +183,7 @@ public class SpeechText {
         return "";
     }
 
-    /**
-     * The human label for a voice name — "af_sarah" becomes
-     * "Sarah", "am_echo" becomes "Echo", Kitten's plain "Bella" stays
-     * "Bella". Names outside the Marmalade pattern are returned
-     * unchanged, so Google/Samsung catalogs are never mangled.
-     */
+    /** Human label for a voice ("af_sarah" -> "Sarah"); other catalogs unchanged. */
     public static String prettyVoice(String name) {
         if (name == null) return "";
         if (voiceFamily(name).isEmpty()) return name;
@@ -292,14 +219,7 @@ public class SpeechText {
         return out;
     }
 
-    /**
-     * Creates a TextToSpeech bound to an explicit engine package
-     * (null/empty = let Android resolve the default). Default
-     * resolution proved unreliable on Stuart's phone: plain clients
-     * landed on Google's engine while the system TTS screen showed
-     * SherpaTTS as preferred — so the walkie binds its chosen
-     * engine by package name.
-     */
+    /** Bind TTS to an explicit engine package; default resolution proved unreliable. */
     public static android.speech.tts.TextToSpeech create(
             android.content.Context ctx,
             android.speech.tts.TextToSpeech.OnInitListener listener,

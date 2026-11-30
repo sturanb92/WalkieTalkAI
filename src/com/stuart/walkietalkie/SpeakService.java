@@ -18,21 +18,12 @@ import android.speech.tts.UtteranceProgressListener;
 import java.io.File;
 import java.util.Locale;
 
-/**
- * Speaks the last reply without the app being open (widget Repeat, v1.9).
- * Prefers the stored server-TTS MP3 when the last reply came that way;
- * otherwise speaks the stored text with local TTS. Runs as a short-lived
- * foreground service (mediaPlayback) so a widget tap can start it from
- * the background; it removes itself when speech finishes.
- */
+/** Repeat the last reply without the app (stored MP3 or local TTS) as a short foreground service. */
 public class SpeakService extends Service {
     private static final String CHANNEL = "repeat_speak";
     private static final int NOTIF_ID = 3001;
 
-    // Every starter names itself in this
-    // extra, and onStartCommand logs the trigger before any play
-    // starts — a play with no trigger line before it is a defect
-    // by definition (the Nov 9 incident shape).
+    // Every starter names itself; a play with no logged trigger is a defect.
     public static final String EXTRA_SOURCE = "repeat_source";
 
     private TextToSpeech tts;
@@ -42,15 +33,9 @@ public class SpeakService extends Service {
     // not yet finished — guards the SpeechState counter so this
     // service only ever stops what it started (see the listener).
     private boolean utteranceActive = false;
-    // True while this service's stored-MP3 play is sounding.
-    // Before v2.11 the MP3 path never bracketed SpeechState at
-    // all, so an MP3 repeat was invisible to the capture-drop
-    // accounting for its whole life.
+    // True while the stored-MP3 play is sounding.
     private boolean playerActive = false;
-    // Set synchronously the moment a play is committed to,
-    // before any async engine init — a second trigger arriving
-    // while a play is starting or sounding is logged and ignored,
-    // never stacked into a second play.
+    // Set when a play is committed to, so a second trigger is ignored, not stacked.
     private boolean playActive = false;
     // The current TTS play's character count, for the
     // destruction cover estimate in onDestroy.
@@ -87,11 +72,7 @@ public class SpeakService extends Service {
         handler = new Handler(Looper.getMainLooper());
         startAsForeground();
 
-        // One play per trigger. A trigger that arrives
-        // while a play is starting or sounding is logged and
-        // ignored — before v2.11 it stacked a second engine on
-        // top of the first, which is the re-fired-reply shape the
-        // Nov 9 log showed with no accountable trigger.
+        // One play per trigger.
         if (playActive) {
             LogStore.appendLine("SpeakService: Repeat trigger from "
                     + source + " ignored: a Repeat play is already"
@@ -173,10 +154,7 @@ public class SpeakService extends Service {
                 }
             });
             player.prepare();
-            // The MP3 repeat now registers in the same
-            // capture-drop accounting as every other speech path,
-            // from play start until completion / error / stop —
-            // before v2.11 it played entirely outside the gate.
+            // MP3 repeat registers in the capture-drop accounting until it ends.
             playerActive = true;
             SpeechState.start();
             LogStore.appendLine("SpeakService audio started.");
@@ -224,13 +202,7 @@ public class SpeakService extends Service {
                             balanceUtterance("error");
                             stopSelf();
                         }
-                        // The missing callback. An interrupted
-                        // utterance (service destroyed, safety-net
-                        // stop, engine stop) reports onStop, not
-                        // onDone/onError — without this, its
-                        // SpeechState start leaked permanently and
-                        // every later recording was mic-dropped to
-                        // zero (the 2026-10-25 10:48 failures).
+                        // An interrupted utterance reports onStop; balance SpeechState here or the mic gate leaks.
                         @Override public void onStop(String utteranceId,
                                 boolean interrupted) {
                             balanceUtterance("stopped");
@@ -250,14 +222,7 @@ public class SpeakService extends Service {
 
     @Override
     public void onDestroy() {
-        // If the engine swallows every callback during
-        // shutdown, balance the counter here so a destroyed service
-        // can never leave SpeechState.speaking stuck on.
-        // The balance no longer declares silence at the
-        // destruction seam. A destroyed engine's sound can outlive
-        // the service, so the guard is armed for the play's
-        // plausible remaining life instead of the bare tail —
-        // destruction never balances the accounting early.
+        // Balance the counter if the engine swallowed callbacks; the guard covers the play's remaining life.
         if (utteranceActive) {
             utteranceActive = false;
             long coverMs = Math.max(1200L,

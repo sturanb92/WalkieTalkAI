@@ -5,15 +5,7 @@ import android.app.Application;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
-/**
- * App-wide setup: initializes the persistent LogStore and
- * installs the crash-catcher. Living in the Application class
- * matters: the reported crashes happen while the app sits idle in
- * the background, when no Activity may exist — a handler installed
- * only in MainActivity would miss exactly those deaths. The handler
- * records the stack trace (plus the log tail) to disk, then chains
- * to the system handler so Android's own crash flow still runs.
- */
+/** Init LogStore and the crash catcher in Application, so background crashes are recorded. */
 public class WalkieApp extends Application {
     @Override public void onCreate() {
         super.onCreate();

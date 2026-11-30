@@ -5,14 +5,7 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 
-/**
- * The ONLY two sound effects in the app, Habitica-bound by
- * design (Stuart, 2026-10-26 00:17 — exactly two, not to be reused
- * creatively elsewhere): a soft chime on a Habitica score and a
- * flourish on a Habitica level-up. Synthesized sine tones with a
- * decay envelope — no audio files, nothing else in the app calls
- * this class.
- */
+/** The only two sound effects (Habitica chime and flourish), synthesized tones. */
 final class PhraseSounds {
     private static final int RATE = 22050;
 

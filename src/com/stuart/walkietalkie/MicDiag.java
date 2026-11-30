@@ -1,16 +1,6 @@
 package com.stuart.walkietalkie;
 
-/**
- * Microphone diagnostics for the recorders. The Oct 24
- * mic-dead episodes captured ZERO samples with no error anywhere —
- * AudioRecord failed silently, so the log could only say "too
- * short". This describes the recorder's state, its routed input
- * device, the audio mode, and the system mic-mute flag at record
- * start and stop, so the next episode leaves evidence: was the
- * recorder even initialized, which mic did Android route to it,
- * and was the system mic muted. Pure framework calls, fully
- * guarded — diagnostics must never break recording.
- */
+/** Mic diagnostics at record start/stop (recorder state, routed input, mode, mute); fully guarded. */
 public class MicDiag {
 
     public static String describe(android.content.Context ctx,

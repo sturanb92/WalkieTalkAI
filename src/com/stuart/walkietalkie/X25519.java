@@ -3,11 +3,7 @@ package com.stuart.walkietalkie;
 import java.math.BigInteger;
 import java.security.SecureRandom;
 
-/**
- * Minimal X25519 (RFC 7748) on BigInteger. A Noise session needs only a
- * handful of DH operations, so clarity beats speed here. Verified offline
- * against the RFC 7748 section 5.2 and 6.1 test vectors.
- */
+/** Minimal X25519 (RFC 7748) on BigInteger; verified against the RFC test vectors. */
 final class X25519 {
     private static final BigInteger P = BigInteger.ONE.shiftLeft(255).subtract(BigInteger.valueOf(19));
     private static final BigInteger A24 = BigInteger.valueOf(121665);

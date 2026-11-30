@@ -7,33 +7,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The phrase bank AS DATA (Stuart, 2026-10-26 00:19 —
- * "the bank is data, not code"). Entries live in SharedPreferences
- * as JSON ({trigger, text, sfx, pierce}) and are read at runtime,
- * so new phrases are added from the Console's PHRASE BANK card
- * without rebuilding the app. On-device TTS renders the text.
- *
- * Trigger protocol (documented in the goal file): Alli ends a
- * chat reply with a marker instead of prose —
- *   [[walkie:phrase=<trigger>]]            speak the entry
- *   [[walkie:phrase=<trigger>|<subject>]]  speak it with a subject
- *   [[walkie:say=<text>]]                  speak arbitrary text
- *   [[walkie:bank_add=<trigger>|<text>]]  add/replace an entry
- *   [[walkie:bank_remove=<trigger>]]      remove an entry
- * A reply carrying a phrase/say marker is a control message: the
- * app speaks the phrase and does NOT read the reply out. Bank
- * markers are different: they edit the bank silently, are stripped,
- * and the rest of the reply stays normal chat. Bank adds are never
- * pierce entries — pierce stays Stuart's design call.
- *
- * sfx is Habitica-bound ONLY (Stuart: exactly two sounds, never
- * reused elsewhere): "chime" rides a Habitica score, "flourish"
- * rides a Habitica level-up. XP score lines themselves stay text.
- * pierce = the entry may speak in Shut up mode and through the
- * silence latch. Only the summons pierces — it is a knock, not
- * conversation (settled 2026-10-26 00:21).
- */
+/** Phrase bank as data in prefs; markers [[walkie:phrase|say|bank_add|bank_remove=...]]. Only the summons pierces. */
 final class PhraseBank {
     static final String PREF_KEY = "phrase_bank_json";
     static final String SFX_NONE = "";
@@ -140,13 +114,7 @@ final class PhraseBank {
         save(ctx, all);
     }
 
-    /**
-     * Remove an entry at runtime (v1.73, for the bank_remove link
-     * marker). Returns 1 when an entry was removed, 0 when no such
-     * entry exists, -1 when removal was REFUSED: the summons and
-     * the two Habitica sound bindings are system entries — deleting
-     * them would break settled design, not just edit data.
-     */
+    /** Remove an entry: 1 removed, 0 missing, -1 refused (system entries). */
     static synchronized int remove(Context ctx, String trigger) {
         String t = normalize(trigger);
         if (t.isEmpty()) return 0;
@@ -166,13 +134,7 @@ final class PhraseBank {
         return 1;
     }
 
-    /**
-     * Speakable text for an entry, with an optional subject for
-     * the hands-free case (phone set down, hands busy — the phrase
-     * carries WHAT is done, not just "Done"): the subject slots
-     * before the entry's closing punctuation, e.g. "I'm done." +
-     * "with the Linktree" -> "I'm done with the Linktree."
-     */
+    /** Speakable text, with an optional subject slotted before the closing punctuation. */
     static String compose(Entry e, String subject) {
         String base = e.text == null ? "" : e.text.trim();
         if (subject == null || subject.trim().isEmpty()) return base;

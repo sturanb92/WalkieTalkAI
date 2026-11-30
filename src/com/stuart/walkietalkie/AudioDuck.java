@@ -1,13 +1,6 @@
 package com.stuart.walkietalkie;
 
-/**
- * Ducks other apps' audio while the walkie is recording (v1.20,
- * change-list item 2): Stuart's music should dip while he records
- * a voice note and come back when he stops. Implemented as a
- * transient audio-focus request with MAY_DUCK, reference-counted
- * because two components (MainActivity, TalkService) can hold a
- * recording; the focus is abandoned only when the last one ends.
- */
+/** Ducks other audio while recording; reference-counted because MainActivity and TalkService can both record. */
 public class AudioDuck {
 
     private static int holders = 0;

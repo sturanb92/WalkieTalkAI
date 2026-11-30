@@ -25,11 +25,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/**
- * Java port of the device side of Muse Gadget pairing protocol v5
- * (muse-gadget-sdk/linux pairing.py), community mode:
- * pairing_auth "none", policy "confirm_app".
- */
+/** Device side of Muse Gadget pairing protocol v5 (community mode, confirm_app). */
 public class Pairing {
 
     public static final int VERSION = 5;
@@ -166,11 +162,7 @@ public class Pairing {
     }
 
     static byte[] recordNonce(int direction, int counter) {
-        // Counter is widened to long BEFORE shifting: Java masks int shift
-        // distances mod 32, so (counter >>> 32) on an int is counter >>> 0 —
-        // that bug put a second copy of the counter at byte 7 and was
-        // invisible at counter 0 (all zeros either way). Found 2026-10-21
-        // after two live pairing attempts failed on record counter 1.
+        // Widen to long before shifting: Java masks int shift distances mod 32.
         byte[] n = new byte[12];
         n[0] = (byte) direction;
         long c = counter & 0xffffffffL;

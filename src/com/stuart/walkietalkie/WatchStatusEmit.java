@@ -7,27 +7,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-/**
- * Mirror the
- * walkie's DISPLAY state text ("Recording", "Speaking", "Thinking",
- * "Ready", "Offline") to the Remote Bridge companion on this same
- * phone, so his watch face can show what the walkie is doing.
- *
- * Contract (agreed lane-to-lane, Echo/Forge 2026-11-09):
- *   POST http://127.0.0.1:47811/bridge/walkie-status
- *   Header X-Bridge-Token: the COMPANION's token (pasted once into
- *   the walkie's "Remote Bridge token" settings row).
- *   Body: {"state":"Speaking","since":1731177600000} — since is the
- *   epoch-ms at which the walkie entered the state.
- *
- * Personal fence: no token configured => no emit, the feature is
- * simply off. Fire-and-forget: a dead or absent companion changes
- * nothing; failures log at most one line per state change and are
- * never retried. Debounced at the source: a state is emitted only
- * after it has held for DEBOUNCE_MS, and a state the walkie has
- * already left by then is never sent — the watch face stays calm
- * instead of flickering through the machinery.
- */
+/** Mirror display state to the Remote Bridge companion (127.0.0.1:47811); needs its token, debounced, never retried. */
 public class WatchStatusEmit {
 
     static final String PREF_RB_TOKEN = "rb_token";
@@ -50,11 +30,7 @@ public class WatchStatusEmit {
         return t == null ? "" : t.trim();
     }
 
-    /**
-     * Called from the presence renderer with the walkie's current
-     * display-state word. Cheap and safe on the UI thread: it only
-     * schedules (or cancels) a debounced send.
-     */
+    /** Schedules or cancels a debounced send; safe on the UI thread. */
     public static void onState(final Context ctx, final String word) {
         if (word == null || word.isEmpty()) return;
         if (word.equals(pending)) return; // same state still holding

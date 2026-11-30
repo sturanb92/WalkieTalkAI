@@ -1,39 +1,12 @@
 package com.stuart.walkietalkie;
 
-/**
- * Shared "Alli is speaking right now" state (v1.20, change-list
- * item 1). The autospeak feedback loop of 2026-10-22 happened
- * because a reply was spoken aloud while the walkie mic was live,
- * and the app recorded its own playback as a new voice note. Every
- * speech path (in-app TTS, the Repeat service, server-MP3 playback)
- * brackets playback with start()/stop(); both recorders check
- * {@link #speaking} and drop captured audio while it is true, so
- * Alli's own voice never lands in a recording. The counter (not a
- * bare flag) keeps overlapping/queued utterances correct: speech
- * counts as playing until the LAST queued utterance finishes.
- *
- * The counter also heals itself. The speech engine
- * intermittently swallows an utterance's terminal callback entirely
- * (2026-10-25 13:36: a reply and its "over" trailer played, one
- * completion never arrived, and the mic-drop gate stayed on until
- * the app was restarted — every recording in between was eaten).
- * Listener discipline cannot fix a callback the engine never sends,
- * so every start()/stop() re-arms a 5-minute inactivity watchdog
- * (parity with SpeechFocus); if it fires with the counter still up,
- * the count was provably orphaned and is reset, with a log line.
- */
+/** "Speaking now" counter; recorders drop audio while it's up. A 5-minute watchdog resets an orphaned count. */
 public class SpeechState {
 
     public static volatile boolean speaking = false;
     private static int active = 0;
 
-    // Who is speaking, for the on-screen line ("Alli is
-    // speaking…" / "<lane> is speaking…"). Set by the speak funnel
-    // wherever the utterance's per-chat profile applies; read by the
-    // presence renderer only while {@link #speaking} is true. Best
-    // effort by design — TTS voice/profile state is engine-global,
-    // so back-to-back sets from different chats can race the label
-    // the same way they race the voice (the known class).
+    // Speaker label for the on-screen line; best effort, engine state is global.
     public static volatile String speakerLabel = "Muse";
 
     public static void setSpeakerLabel(String name) {
@@ -69,11 +42,7 @@ public class SpeechState {
     public static synchronized void stop() {
         if (active > 0) active--;
         speaking = active > 0;
-        // The counter hitting
-        // zero is a LOGICAL event; the sound itself tails off after
-        // it (route latency, engine buffers, the gap before the next
-        // queued sentence). Recorders must keep dropping through the
-        // tail, so every natural end of speech arms the guard.
+        // Arm the tail guard at the logical end of speech; the sound outlasts it.
         if (!speaking) armGuard(GUARD_TAIL_MS);
         rearmWatchdog();
     }
@@ -84,12 +53,7 @@ public class SpeechState {
         HANDLER.removeCallbacks(WATCHDOG);
     }
 
-    /** A speech path is being DESTROYED
-     *  mid-play. Balance the counter exactly like stop(), but do
-     *  not trust the bare tail guard: the destroyed engine's sound
-     *  can outlive the destruction seam, so the guard covers the
-     *  play's plausible remaining life (coverMs) instead. The
-     *  destruction itself is the caller's to log. */
+    /** Destroyed mid-play: balance like stop() but guard for coverMs. */
     public static synchronized void stopAfterDestroy(long coverMs) {
         if (active > 0) active--;
         speaking = active > 0;
@@ -97,15 +61,7 @@ public class SpeechState {
         rearmWatchdog();
     }
 
-    // Acoustic guard
-    // The mic-drop gate used to trust the speaking counter alone.
-    // Two Nov 9-10 failures share one shape: speech SOUNDED while
-    // the counter read false — the record-start reset (v1.94, kept:
-    // it exists so Stuart's own interrupting words are not eaten)
-    // cleared the gate while engine audio was still tailing, and
-    // sentence gaps inside one reply opened capture windows. The
-    // guard is a time window, not a counter: while it runs, the
-    // recorders drop audio no matter what the counter says.
+    // Acoustic guard: a time window during which recorders drop audio regardless of the counter.
     private static final long GUARD_TAIL_MS = 1200;
     private static final long GUARD_RESET_MS = 900;
     private static volatile long guardUntilMs = 0;
@@ -128,17 +84,7 @@ public class SpeechState {
                 || android.os.SystemClock.elapsedRealtime() < guardUntilMs;
     }
 
-    // The silence latch (the "shut up" fix). Interrupting
-    // speech used to stop only the utterance playing at that
-    // instant — queued sentences and the reply's still-streaming
-    // chunks started her talking again, and a spoken "shut up"
-    // was itself mic-dropped because capture drops audio while
-    // she speaks. The latch stays down until Stuart sends a new
-    // note/message (he is engaging again) or switches the speech
-    // mode to Firehose; every non-phrase speech path checks it.
-    // The interrupt hook lets any process-local caller (the widget
-    // recorder in TalkService included) stop the activity's live
-    // TTS/MediaPlayer engines, which only MainActivity owns.
+    // Silence latch: stays down until a new message or Firehose; every non-phrase speech path checks it.
     private static volatile boolean muted = false;
     private static volatile Runnable interruptHook;
 

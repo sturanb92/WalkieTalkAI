@@ -8,13 +8,7 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
 
-/**
- * Foreground keep-alive for the Muse link: while this service runs, Android
- * keeps the app process unfrozen in the background, so the Noise WebSocket
- * survives the user switching to another app. It holds no link state itself —
- * LinkClient (owned by MainActivity) does the talking; this service only
- * keeps the process alive. Started on register, stopped on disconnect.
- */
+/** Foreground keep-alive so the link survives backgrounding; holds no link state. */
 public class LinkKeepAliveService extends Service {
 
     private static final String CHANNEL_ID = "walkie_link";

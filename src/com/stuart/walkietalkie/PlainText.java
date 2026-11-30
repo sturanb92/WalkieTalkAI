@@ -1,13 +1,6 @@
 package com.stuart.walkietalkie;
 
-/**
- * Reply text is displayed as plaintext —
- * markdown markers are for the chat surface, and rendering
- * "**v1.84**" with its asterisks showing is a bug, not a
- * style. Storage keeps the raw text; every display surface
- * (transcripts, thread-list snippets, the plate, the widget)
- * passes through here on the way out.
- */
+/** Display text as plaintext; storage keeps the raw text. */
 final class PlainText {
 
     static String strip(String s) {

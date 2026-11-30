@@ -9,12 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.widget.RemoteViews;
 
-/**
- * Home-screen widget: link status, last reply snippet, a Talk
- * button that opens the app ready to talk, and a Repeat button that
- * speaks the last reply via SpeakService without opening the app.
- * RemoteViews only supports taps, so recording still happens in-app.
- */
+/** Home-screen widget: status, last reply, Talk opens the app, Repeat speaks via SpeakService. */
 public class WalkieWidget extends AppWidgetProvider {
 
     @Override
@@ -84,11 +79,7 @@ public class WalkieWidget extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         views.setOnClickPendingIntent(R.id.btn_widget_repeat, repeatPi);
 
-        // Speaker override toggle (v2.20, Stuart's swap — the
-        // tray swap applied to the widget too): the button names
-        // the current state and flips the same speaker_override
-        // pref the app carries. The token check lives in the
-        // app's Console (DIAGNOSTICS) since v2.19.
+        // Speaker override button flips the same pref as the app.
         boolean speakerOn = prefs.getBoolean("speaker_override", false);
         views.setTextViewText(R.id.btn_widget_speaker,
                 speakerOn ? "Speaker ON" : "Speaker OFF");
@@ -109,11 +100,7 @@ public class WalkieWidget extends AppWidgetProvider {
         // 2026-11-17). One word, same size as Repeat / Tokens.
         views.setTextViewText(R.id.btn_widget_mode,
                 MainActivity.modeName(mode));
-        // Widget Mode cell: wears the tray's
-        // three-state treatment (Palette's Amendments H + I,
-        // ruling file on her lane's records) — theme-
-        // independent constants, so fixed drawables, no
-        // themed() variants.
+        // Mode cell uses the tray's three-state drawables (theme-independent).
         views.setInt(R.id.btn_widget_mode, "setBackgroundResource",
                 mode == MainActivity.MODE_PHRASES
                         ? R.drawable.widget_mode_phrases

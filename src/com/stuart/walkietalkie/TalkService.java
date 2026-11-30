@@ -18,23 +18,12 @@ import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
 
-/**
- * Widget Talk button: direct start/stop recording without
- * opening the app. First tap starts recording (foreground service,
- * microphone type); second tap stops and sends the note through the
- * live link published in LinkHolder by MainActivity. If no link is
- * registered, it falls back to opening the app.
- */
+/** Widget Talk: start/stop recording without the app via LinkHolder; opens the app if the link is down. */
 public class TalkService extends Service {
     private static final String CHANNEL = "widget_talk";
     private static final int NOTIF_ID = 3002;
 
-    // Explicit start/stop for the Pebble bridge. A dropped or
-    // duplicated watch message must never TOGGLE the recorder (a lost
-    // STOP against a toggle would START a recording), so the bridge
-    // gets idempotent actions: START while recording and STOP while
-    // idle are logged no-ops. The legacy widget path sends no action
-    // and keeps its toggle behaviour.
+    // Idempotent start/stop for the Pebble bridge; the widget keeps its toggle.
     public static final String ACTION_TALK_START = "com.stuart.walkietalkie.TALK_START";
     public static final String ACTION_TALK_STOP = "com.stuart.walkietalkie.TALK_STOP";
 
@@ -84,14 +73,7 @@ public class TalkService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         handler = new Handler(Looper.getMainLooper());
-        // StartForeground FIRST, on every path. The widget
-        // receiver always enters via startForegroundService(), which
-        // obliges this service to call startForeground() within
-        // ~5 s — the 2026-10-25 07:53 crash (ForegroundServiceDidNot-
-        // StartInTimeException) came from paths that reached it late
-        // (startRecording's AudioRecord setup) or never (the stop
-        // path returned without it). The notification is replaced by
-        // the recording state below where applicable.
+        // startForeground first on every path (startForegroundService's ~5 s deadline).
         startAsForeground();
         String act = intent != null ? intent.getAction() : null;
         boolean wantStart = ACTION_TALK_START.equals(act);
@@ -163,18 +145,11 @@ public class TalkService extends Service {
 
     private boolean startRecording() {
         try {
-            // Starting a recording while Alli speaks stops
-            // her FIRST (the "shut up" fix) — otherwise the mic-drop
-            // gate eats the words, "shut up" included, and queued
-            // speech resumes over the recording.
+            // Stop speech before recording.
             if (SpeechState.speaking) {
                 SpeechState.requestSilence();
                 LogStore.appendLine("Widget record start silenced Alli's speech.");
-                // Same orphaned-counter heal as the in-app
-                // recorder — silencing stopped the engines, so clear
-                // the speaking gate immediately rather than dropping
-                // this whole capture as "while speaking" (the
-                // 2026-10-28 failure: two notes eaten, kept=0 B).
+                // Clear the speaking gate after silencing so the capture isn't dropped.
                 SpeechState.reset();
                 // Guard the tail (see MainActivity) — the
                 // reset clears the counter, not the sound.
@@ -206,10 +181,7 @@ public class TalkService extends Service {
                             reads++;
                             if (n > 0) readBytes += n;
                             else if (n < 0) errReads++;
-                            // Drop Alli's own playback from the capture
-                            // while speech is playing (change-list item 1).
-                            // Sounding() also covers the guard
-                            // tail after speech ends or is reset.
+                            // Drop captured audio while speech is sounding (includes the guard tail).
                             if (n > 0 && !SpeechState.sounding()) {
                                 synchronized (pcmBuffer) { pcmBuffer.write(buf, 0, n); }
                             } else if (n > 0) {

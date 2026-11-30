@@ -5,12 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 
-/** Widget Mode button lands here: cycles the speech mode
- *  Firehose → Phrases → Shut up without opening the app. Mirrors
- *  MainActivity.cycleSpeechMode's semantics with the tools a
- *  receiver has: entering Shut up latches silence through
- *  SpeechState (whose interrupt hook stops the activity's live
- *  engines), entering Firehose clears the latch. */
+/** Widget Mode button: cycles Firehose, Phrases, Shut up without opening the app. */
 public class ModeReceiver extends BroadcastReceiver {
     public static final String ACTION_CYCLE_MODE = "com.stuart.walkietalkie.CYCLE_MODE";
 

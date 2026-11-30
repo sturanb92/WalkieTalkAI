@@ -12,12 +12,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Java port of muse-gadget-sdk/linux ble_setup.py SetupController.
- * Handles one BLE setup client: action dispatch, the pairing handshake,
- * encrypted records, wifi_scan and provision_v2. Credential values are
- * never logged — only action names, statuses, and field names.
- */
+/** Port of the SDK's BLE SetupController; credential values are never logged. */
 public class SetupController {
 
     public static class Credentials {

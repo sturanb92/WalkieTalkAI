@@ -62,11 +62,7 @@ public class SignalHelper {
         if (nm != null) nm.cancel(SIGNAL_ID);
     }
 
-    /**
-     * Headphones / earbuds / wearable headsets count. Speakers, car audio,
-     * hands-free car kits and HiFi gear do not, per Stuart's rule:
-     * any headphone counts, speakers do not.
-     */
+    /** Headphones and wearable headsets count; speakers, car audio and HiFi don't. */
     public static boolean isHeadphoneType(BluetoothDevice device) {
         if (device == null) return false;
         try {
@@ -101,13 +97,7 @@ public class SignalHelper {
                 || audioDeviceType == AudioDeviceInfo.TYPE_HEARING_AID;
     }
 
-    // ---- v2.06: the three-way Bluetooth classifier (car-classifier
-    // pack, Echo 2026-11-05) and the shared route belief. ONE
-    // classification feeds every consumer — the signal in
-    // MonitorService and the speech gate in MainActivity — so the
-    // two can never disagree about what a device IS. UNKNOWN stays
-    // distinct from both answers: each consumer resolves it to
-    // today's behaviour, per the pack's asymmetry rule.
+    // Three-way Bluetooth classifier shared by the signal and the speech gate; UNKNOWN stays distinct.
 
     public enum BtVerdict { HEADPHONE, CAR_OR_SPEAKER, UNKNOWN }
 
@@ -161,10 +151,7 @@ public class SignalHelper {
         return BtVerdict.UNKNOWN;
     }
 
-    // Verdict-change logging (the pack's evidence requirement): one
-    // line per verdict CHANGE per device, written to the app log at
-    // the point of classification, so the next disagreement is
-    // diagnosable from the log alone.
+    // Log one line per verdict change per device.
     private static final java.util.Map<String, BtVerdict> LAST_VERDICT =
             new java.util.HashMap<String, BtVerdict>();
 

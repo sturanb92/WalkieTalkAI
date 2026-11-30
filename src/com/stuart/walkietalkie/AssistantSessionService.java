@@ -20,27 +20,7 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 
-/**
- * Assistant invocation. v1.81 landed the invocation in the app
- * already recording; v1.82 gives the session its own surface
- * when the link is already warm (#2 the plate, #3 screen text,
- * #4 quick actions):
- *
- *  - The plate floats over the foreground app, already
- *    listening (on-device recognition — the words show live).
- *  - A clear quick action (timer / alarm / mode / phrase) runs
- *    locally with no chat round-trip; anything else falls
- *    through as a normal chat text turn.
- *  - If the ask points at the screen, the visible text the
- *    system handed this session rides along with the words.
- *  - The reply text lands on the plate as it arrives (the
- *    app's own machinery still does the speaking); Done — or
- *    standing idle — dismisses back to his app.
- *
- * When the link is cold or recognition is unavailable, the
- * session keeps the v1.81 behaviour: open the app already
- * recording. He is never stranded on a dead plate.
- */
+/** Assistant invocation: a floating plate when the link is warm (live words, quick actions, screen text), else opens the app recording. */
 public class AssistantSessionService extends VoiceInteractionSessionService {
 
     @Override
@@ -88,14 +68,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
                     .getDisplayMetrics().density + 0.5f);
         }
 
-        // the plate (#2)
-        //
-        // A floating chip of the field, bottom-anchored — not a
-        // sheet, not a dialog. Three elements only: the 60dp
-        // presence ring (state-coloured), the state word in
-        // Space Grotesk, and the text beneath capped at 3 lines.
-        // One wordless affordance: the drag-handle pill. Tap the
-        // plate → the full app; no buttons, no instructions.
+        // The plate: a bottom-anchored chip (ring, state word, 3-line text); tap opens the full app.
 
         /** The presence ring, shrunk: two state-coloured circles
          *  around the mic glyph. */
@@ -225,12 +198,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
             return wrap;
         }
 
-        /** The session window took the full screen on
-         *  Stuart's Flip, stretching the chip's field over the
-         *  app he invoked from ("opaque — not useful"). Pin the
-         *  session dialog to the bottom at wrap height, clear
-         *  its background and the dim, so the chip floats at
-         *  its specced size and his app stays visible above. */
+        /** Pin the session window to the bottom at wrap height with no dim, so the invoking app stays visible. */
         private void sizeSessionWindow() {
             try {
                 android.app.Dialog dlg = getWindow();
@@ -411,10 +379,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
             }
         }
 
-        /** While the plate is listening, a tap
-         *  means "I'm done" — stopListening finalizes what it
-         *  has and onResults drives the turn from there. At any
-         *  other time a tap keeps its meaning: the full app. */
+        /** While listening, a tap finishes the utterance; otherwise it opens the full app. */
         private void onChipTap() {
             if (listening && recognizer != null) {
                 try { recognizer.stopListening(); } catch (Exception ignored) {}
@@ -533,11 +498,7 @@ public class AssistantSessionService extends VoiceInteractionSessionService {
             }, "plate-send").start();
         }
 
-        /** The reply text lands in prefs (MainActivity saves it
-         *  for the widget on every reply) — watch it change. The
-         *  SPEAKING is still the app's own machinery's job; the
-         *  plate dismisses ~2.5 s after speech ends (Amendment
-         *  G), or 2.5 s after landing when the mode stays silent. */
+        /** Polls the saved reply text; the plate dismisses ~2.5 s after speech ends (or after landing when silent). */
         private final Runnable replyPoll = new Runnable() {
             @Override public void run() {
                 SharedPreferences prefs = getContext().getSharedPreferences(

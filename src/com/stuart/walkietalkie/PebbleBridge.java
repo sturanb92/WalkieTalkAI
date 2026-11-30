@@ -12,29 +12,7 @@ import java.net.Socket;
 import java.util.Locale;
 import java.util.UUID;
 
-/**
- * Pebble walkie remote bridge.
- *
- * A tiny HTTP listener bound to 127.0.0.1 ONLY — nothing off the
- * phone can reach it. The Pebble watchapp's PebbleKit JS runs inside
- * the Pebble app on this same phone and calls these endpoints when a
- * watch button event or a finished dictation arrives.
- *
- * Every request must carry the per-install token in the
- * X-Bridge-Token header. The token is generated once, stored in the
- * "walkie" prefs, and written to the app log at generation time so it
- * can be pasted into the watchapp's settings page on the phone.
- *
- * Endpoints (all JSON out):
- *   GET  /pebble/ping       -> {ok, recording, link}
- *   POST /pebble/talk-start -> explicit TalkService START (never a toggle)
- *   POST /pebble/talk-stop  -> explicit TalkService STOP
- *   POST /pebble/text       -> body = message text; sent via the live
- *                              link's sendChat, like typed chat text.
- *
- * Hosted by MonitorService (the app's always-on foreground service):
- * the bridge is up whenever the walkie's monitoring world is up.
- */
+/** Pebble bridge: 127.0.0.1-only HTTP listener, per-install token header; ping/talk-start/talk-stop/text endpoints. */
 public class PebbleBridge {
     public static final int PORT = 47810;
     private static final String PREF_TOKEN = "pebble_bridge_token";

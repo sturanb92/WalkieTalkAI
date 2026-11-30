@@ -2,17 +2,7 @@ package com.stuart.walkietalkie;
 
 import android.content.SharedPreferences;
 
-/**
- * The theme table — Palette's ruling of 2026-11-17
- * (walkie-mockups/WALKIE-V214-THEME-GLYPH-CONSOLE-RULING).
- * Six themes, five roles each: background, card, text, accent,
- * hero (the Talk/widget primary fill). Blue is the DEFAULT
- * (Stuart's ruling: the more casual colour; it applies wherever
- * the theme was never chosen). The loud highlight #FFB340 is a
- * state, not a theme value, and never changes per theme.
- * Dim = text at 55%; accent40 = accent at 40% (Palette: dim
- * states need no new token).
- */
+/** Theme table (Palette, Nov 17): six themes, five roles each; blue is the default. #FFB340 is a state. */
 final class Th {
     static final String[] NAMES = {
             "Blue", "Purple", "Teal", "Green", "Red", "Graphite" };

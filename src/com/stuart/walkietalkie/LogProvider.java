@@ -9,12 +9,7 @@ import android.os.ParcelFileDescriptor;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/**
- * Serves the shared log file (cacheDir/shared/walkie-log.txt) to the
- * Share sheet. This project builds without AndroidX, so a
- * framework ContentProvider stands in for FileProvider: the share
- * intent grants read access to this provider's URIs only.
- */
+/** Serves the shared log file to the Share sheet (framework stand-in for FileProvider; no AndroidX). */
 public class LogProvider extends ContentProvider {
     static final String AUTHORITY = "com.stuart.walkietalkie.logprovider";
 

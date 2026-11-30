@@ -8,15 +8,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/**
- * Noise_XX_25519_AESGCM_SHA256, mirroring the Muse gadget SDK's
- * musegadget/noise implementation (noise_xx.py) construction-for-construction:
- * protocol name zero-padded to 32 bytes as the initial h/ck, empty prologue,
- * HKDF = HMAC-SHA256 chain, AES-GCM with nonce 00000000 || u64be(counter).
- *
- * Key generation is injectable so offline tests can pin the ephemeral and
- * static keys and compare wire bytes against the SDK's Python build.
- */
+/** Noise_XX_25519_AESGCM_SHA256, mirroring the gadget SDK; key generation injectable for offline tests. */
 final class Noise {
     private Noise() {}
 

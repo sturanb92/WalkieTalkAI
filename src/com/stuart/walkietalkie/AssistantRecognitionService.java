@@ -3,11 +3,7 @@ package com.stuart.walkietalkie;
 import android.content.Intent;
 import android.speech.RecognitionService;
 
-/**
- * Placeholder recognition service: Android requires an assistant app
- * to name one. The walkie does its own recording and sends audio to
- * Muse, so these callbacks intentionally do nothing.
- */
+/** Placeholder: Android requires an assistant to name a recognition service; the walkie records itself. */
 public class AssistantRecognitionService extends RecognitionService {
 
     @Override

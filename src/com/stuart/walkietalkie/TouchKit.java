@@ -18,10 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/**
- * Press feedback and minimum touch size for every tappable view under a root.
- * Rescans on each layout pass, so views built later are covered too.
- */
+/** Press feedback and minimum touch size for every tappable view, rescanned each layout. */
 final class TouchKit {
     private TouchKit() { }
 

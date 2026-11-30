@@ -90,12 +90,7 @@ public class MonitorService extends Service {
         }
     };
 
-    /**
-     * Car-mode transitions (v1.38, Android Auto diagnostics): log when
-     * the phone enters or leaves car mode, so later logs show whether
-     * a car symptom happened under AA. Polling avoids relying on a
-     * manifest receiver for the car-mode broadcasts.
-     */
+    /** Log car-mode transitions (polled). */
     private void checkCarMode() {
         boolean car = false;
         try {
@@ -114,13 +109,7 @@ public class MonitorService extends Service {
         }
     }
 
-    /**
-     * Persistence watchdog: the signal must stay a regular,
-     * non-ongoing notification (Muse's feed cannot see ongoing ones),
-     * which means it can be swiped away or cleared. While headphones
-     * are connected, re-post it if it has gone missing; if it is still
-     * showing, do nothing (no re-alerting).
-     */
+    /** Re-post the headphone signal if it was cleared while headphones are connected (it can't be ongoing). */
     private void ensureSignal() {
         if (connectedHeadphones.isEmpty()) return;
         try {
@@ -271,14 +260,7 @@ public class MonitorService extends Service {
     }
 
     private void refreshFromProfiles() {
-        // v2.06 staleness half: merging only ADDS, so a profile
-        // disconnect whose broadcast was missed would leave the
-        // belief (and the notification) claiming a device that is
-        // gone. Reconcile against the proxies' live lists: an
-        // address no connected profile reports is evicted. Skipped
-        // entirely when no proxy answered (a dead proxy stack must
-        // not mass-evict). Audio-route keys ("audio:…") reconcile
-        // in refreshFromAudioDevices, not here.
+        // Evict addresses no connected profile reports; skipped when no proxy answered.
         java.util.Set<String> live = new java.util.HashSet<String>();
         boolean anyProxy = false;
         try {
@@ -337,11 +319,7 @@ public class MonitorService extends Service {
         if (changed) applySignal();
     }
 
-    /**
-     * Audio-route cross-check. A Bluetooth A2DP output that belongs to a
-     * headphone-class bonded device counts; a BLE headset counts directly;
-     * BLE speakers are excluded. Speaker outputs never add a signal here.
-     */
+    /** Audio-route cross-check: headphone-class A2DP and BLE headsets count; speakers don't. */
     private void refreshFromAudioDevices() {
         try {
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -353,10 +331,7 @@ public class MonitorService extends Service {
             for (AudioDeviceInfo info : outs) {
                 int t = info.getType();
                 if (t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
-                    // A SCO output is
-                    // CLASSIFIED, not assumed to be headphones — a car
-                    // kit on SCO must not post the signal, and earbuds
-                    // on SCO must not read as a car at the speech gate.
+                    // Classify SCO outputs; a car kit must not post the signal.
                     SignalHelper.BtVerdict v =
                             SignalHelper.classifyAudioOutput(info, adapter);
                     CharSequence n = info.getProductName();

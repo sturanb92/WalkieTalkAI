@@ -14,12 +14,7 @@ import java.util.Map;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
-/**
- * Minimal RFC 6455 WebSocket client over TLS — just what the Muse noise
- * endpoint needs: wss connect with extra headers (Authorization), binary
- * and text frames, fragmentation reassembly, ping->pong, masked sends,
- * close handshake. One reader thread; sends are synchronized.
- */
+/** Minimal RFC 6455 WebSocket client over TLS for the Muse noise endpoint. */
 final class WsClient {
     interface Listener {
         void onBinary(byte[] data);
@@ -54,11 +49,7 @@ final class WsClient {
         if (uri.getRawQuery() != null) path += "?" + uri.getRawQuery();
 
         SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-        // v2.22 fail-fast: createSocket(host, port) connects with the
-        // OS default timeout — a blackholed route could stall a
-        // connect attempt for minutes. Connect explicitly at 6s and
-        // hold the handshake + upgrade read to 10s, so a dead route
-        // fails in seconds and the reconnect backoff stays in charge.
+        // Connect at 6 s and read the handshake at 10 s, so a dead route fails fast.
         socket = (SSLSocket) factory.createSocket();
         socket.connect(new InetSocketAddress(host, port), 6000);
         socket.setSoTimeout(10000);

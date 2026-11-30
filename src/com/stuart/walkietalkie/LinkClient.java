@@ -20,15 +20,7 @@ import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/**
- * Stage 3: the gadget link session, mirroring musegadget/link_client.py.
- *
- * fetch_vms (device token) -> default VM -> wss://<noise_host>/v1/noise
- * with the per-VM bearer -> Noise XX handshake -> POST /link-control
- * stream -> link.register (commands_v2 EMPTY: this app offers the VM no
- * callable commands — no file/exec surface, per Stuart's rule) -> chat via
- * POST /chat/stream, plus a /chat/subscribe stream so replies are visible.
- */
+/** Gadget link session (mirrors musegadget/link_client.py); registers with no callable commands by rule. */
 final class LinkClient {
     interface Store {
         String getPairingJson();
@@ -47,17 +39,9 @@ final class LinkClient {
         /** A completed reply that did NOT come from a walkie turn (e.g. Alli
          *  answering a message typed in the main Muse app). */
         void onExternalReply(String messageId, String replyText);
-        /** A reply that already spoke some sentences live (via onSpeak)
-         *  but whose tail this client will not drain itself (not a
-         *  walkie-opened text turn). Reports how many leading chars
-         *  were already spoken, so the autospeak completion can finish
-         *  The reply instead of gating or repeating it. */
+        /** A reply that already spoke live but whose tail this client won't drain; reports chars already spoken. */
         void onLiveReplyPartial(String messageId, int spokenChars);
-        /** A bound (conversational-path) reply completed. The
-         *  app runs the walkie marker pass over the full text and
-         *  returns null when a phrase/say marker consumed the reply
-         *  (nothing further speaks for it), otherwise the text to
-         *  continue with (bank/sfx markers stripped). */
+        /** Bound reply done: returns null if a phrase/say marker consumed it, else the text to continue with. */
         String onBoundReply(String messageId, String replyText);
         /** A marker was detected mid-stream in a reply that
          *  had already spoken chunks — stop in-flight chunk speech. */
@@ -107,11 +91,7 @@ final class LinkClient {
     private volatile long subscribeStreamId = -1;
     private final ByteArrayOutputStream subscribeBuffer = new ByteArrayOutputStream();
 
-    // Side-session probe: scoped subscriptions to thread
-    // sessions harvested from status events, learning whether the
-    // server will stream a side chat's reply text to this link when
-    // asked for that session explicitly. Observation only — probe
-    // text never enters the speech pipeline.
+    // Scoped subscription to a side session; observation only, never feeds speech directly.
     private static final class ScopedSub {
         final String sessionId;
         volatile long streamId = -1;
@@ -123,10 +103,7 @@ final class LinkClient {
     }
     private final Map<String, ScopedSub> scopedBySession = new HashMap<>();
     private final Map<Long, ScopedSub> scopedByStreamId = new HashMap<>();
-    // The scoped-subscribe pool cap. The probe-era cap of 8
-    // silently starved the roster (12+ lane chats): sessions that
-    // announced late — or never — got no stream, and their replies
-    // never arrived at the speech path (the 2026-11-07 roll call).
+    // Pool cap sized for the full lane roster (8 starved it).
     private static final int MAX_SCOPED_SUBS = 24;
     private final java.util.Set<String> loggedThreadSessions = new java.util.HashSet<>();
     // Sessions positively identified as the link's home (main)
@@ -141,15 +118,9 @@ final class LinkClient {
     // Stage 4: turn tracking (mirrors muse_turn.py) + TTS streaming sinks
     private final File ttsDir;
     private volatile String pendingUserMsgId = "";
-    // Whether any chunk of the current turn has been spoken.
-    // Flushing belongs to the turn, not to each reply bound to it —
-    // four replies in a burst each flushed the previous reply's queued
-    // speech before it sounded. Reset when a new turn opens (noteAck).
+    // Flush is per turn, not per reply, so a burst of replies doesn't cut each other off. Reset in noteAck.
     private volatile boolean turnChunkFlushed = false;
-    // "over" support. openTurnFromVoice marks turns opened by
-    // a walkie voice note (sendVoice), as opposed to sendChat text —
-    // output modality reads "text" for both, so it can't tell them
-    // apart. turnSpoke/overFired gate one "over" per speaking turn.
+    // Marks turns opened by a voice note; gates one "over" per speaking turn.
     private volatile boolean openTurnFromVoice = false;
     private volatile boolean turnSpoke = false;
     private volatile boolean overFired = false;
@@ -171,23 +142,12 @@ final class LinkClient {
         // as a control message (no live drains).
         boolean markerHeld = false;
         boolean markerInterruptFired = false;
-        // v2.06 fragment-hold: the tail of the accumulated text
-        // while it is a plausible unterminated marker fragment
-        // (recomputed on every append); drains and the marker
-        // gate operate on the text WITHOUT it.
+        // Tail held back while it may be an unfinished marker; drains and the marker gate skip it.
         String heldFragment = null;
-        // External replies only: the last cumulative text handed to
-        // autospeak. A multi-segment reply (text on both sides of a
-        // tool call, one message id) completes more than once; each
-        // completion re-fires with the fullest text so far and the app
-        // speaks only the new suffix. Null until the first completion.
+        // External replies: last cumulative text fired, so multi-segment replies speak only the new suffix.
         String lastFiredText = null;
     }
-    // The walkie marker grammar. v2.06: the pattern now
-    // lives in MarkerScan, shared with MainActivity — one
-    // definition, no sync-by-comment. The conversational path
-    // scans accumulated reply text for it while streaming; the
-    // app resolves markers at completion.
+    // Marker grammar lives in MarkerScan (shared with MainActivity).
     private static final java.util.regex.Pattern WALKIE_MARKER =
             MarkerScan.PATTERN;
     private final Map<String, ReplyState> replies = new HashMap<>();
@@ -329,15 +289,7 @@ final class LinkClient {
         if (ws != null) ws.close();
     }
 
-    /**
-     * Link failure NOT initiated by the user (the VM reset a stream):
-     * tear down AND notify, so the app can auto-reconnect. Plain
-     * disconnect() cannot do this — it flips `running` off before
-     * closing the socket, and the socket's close callback only
-     * notifies while `running` is set, so a reset used to kill the
-     * link silently (2026-10-23 log: control-stream reset at 21:25,
-     * no reconnect, voice posts failing "not registered" after).
-     */
+    /** Failure not started by the user: tear down AND notify so the app reconnects (disconnect() can't). */
     void failLink(String reason) {
         boolean wasRunning = running;
         disconnect();
@@ -704,16 +656,7 @@ final class LinkClient {
         }
     }
 
-    /**
-     * v2.06 pickup fix: seed the scoped-subscribe pool from the
-     * app's persisted side-session list (most-recently-seen first)
-     * instead of waiting for each session to announce itself on
-     * the unscoped stream — a lane posting a reply does not
-     * reliably announce, which is why the roll-call replies never
-     * arrived. Sessions past the pool cap are NAMED in the log,
-     * never silently dropped. The announcement harvest remains
-     * the discovery path for brand-new chats.
-     */
+    /** Seed the scoped pool from persisted side sessions; sessions past the cap are logged, not dropped. */
     void seedSideSessions(List<String> sessionIdsByRecency) {
         if (sessionIdsByRecency == null) return;
         java.util.Set<String> mains;
@@ -796,15 +739,7 @@ final class LinkClient {
         for (String line : lines) logScopedEvent(sub, line);
     }
 
-    /**
-     * Event handling for a side session's scoped stream (production
-     * since v1.30; this was the v1.28/v1.29 probe, which proved the
-     * server streams side-session text on a scoped subscribe).
-     * Accumulates reply text exactly like the unscoped external path
-     * and hands completions to Events.onSideReply; the app speaks
-     * them with the chat's own voice profile. Sessions identified as
-     * MAIN are ignored — their text already arrives unscoped.
-     */
+    /** Side-session scoped stream: accumulate like the external path, hand completions to onSideReply; MAIN ignored. */
     private void logScopedEvent(ScopedSub sub, String line) {
         try {
             JSONObject ev = new JSONObject(line);
@@ -907,15 +842,7 @@ final class LinkClient {
             String name = ev.optString("event");
             JSONObject payload = ev.optJSONObject("payload");
             if (payload == null) payload = new JSONObject();
-            // Probe harvest (v1.28, widened v1.29): note sessions as
-            // they appear on the unscoped stream and probe-subscribe
-            // to candidate side sessions. Sources: any event flagged
-            // is_thread=true, and sessions.updated — which carries a
-            // session_id but NO is_thread flag (the v1.28 run missed
-            // a side chat that announced itself only that way).
-            // Sessions positively identified as main (POST acks,
-            // is_thread=false events) are excluded, and a candidate
-            // identified as main later has its probe results ignored.
+            // Harvest candidate side sessions (is_thread events, sessions.updated); exclude sessions known to be main.
             String evSession = payload.optString("session_id");
             String evTitle = "";
             if ("sessions.updated".equals(name)) {
@@ -1001,12 +928,7 @@ final class LinkClient {
                         events.log("⚠ That status is for the open turn: it ended on the Muse side"
                                 + " before a reply completed. Check main chat for its error.");
                     }
-                    // Walkie-turn completion signal ("over").
-                    // Only for voice-note turns that actually spoke:
-                    // external/side replies never touch this path, and
-                    // a turn that errored before any speech gets no
-                    // "over". Once per turn — later task.status lines
-                    // (e.g. main-app tasks) must not re-fire it.
+                    // "Over" fires once per voice-note turn that actually spoke.
                     if (!pendingUserMsgId.isEmpty() && openTurnFromVoice
                             && turnSpoke && !overFired) {
                         overFired = true;
@@ -1064,22 +986,7 @@ final class LinkClient {
                     if (!delta.isEmpty() && !reply.done) {
                         reply.text.append(delta);
                         if ("text".equals(openTurnModality)) {
-                            // Marker gating. A reply carrying
-                            // a walkie marker is a control message,
-                            // not conversation — never drain it live.
-                            // Short replies are also held whole until
-                            // they pass 350 chars or complete, so a
-                            // marker riding at the end is seen BEFORE
-                            // anything speaks (the 2026-10-26 failed
-                            // live test: the markers arrived on THIS
-                            // path, bound via session, and were read
-                            // aloud as ordinary text).
-                            // v2.06 fragment-hold: recompute the
-                            // held fragment on the accumulated text;
-                            // the gate scans the text without it, so
-                            // a marker straddling a chunk boundary
-                            // holds the reply BEFORE its first half
-                            // can drain as prose.
+                            // Hold marker replies and short replies (<350 chars) whole so a trailing marker is seen before anything speaks.
                             int fragStart = MarkerScan.fragmentStart(reply.text);
                             reply.heldFragment = fragStart >= 0
                                     ? reply.text.substring(fragStart) : null;
@@ -1126,13 +1033,7 @@ final class LinkClient {
                     if (completed.isEmpty()) completed = payload.optString("content");
                     if (!completed.isEmpty()) {
                         synchronized (reply) {
-                            // When
-                            // live speech already advanced into the
-                            // streamed text, spokenUpTo indexes the OLD
-                            // string — snapshot it and re-anchor the
-                            // frontier into the completed text BEFORE
-                            // the finish drain reads it, or the tail is
-                            // dropped (Case W) or garbage is drained.
+                            // Re-anchor the spoken frontier into the completed text before the finish drain reads it.
                             if (reply.chunksSpoken > 0 && reply.spokenUpTo > 0) {
                                 String oldText = reply.text.toString();
                                 int oldFrontier = reply.spokenUpTo;
@@ -1174,11 +1075,7 @@ final class LinkClient {
                 synchronized (reply) { text = reply.text.toString(); }
                 final String ftext = text;
                 events.log("Reply received (" + text.length() + " chars): " + truncate(text, 300));
-                // The marker pass runs on bound replies too —
-                // main-chat replies bind via session, so this IS the
-                // main-chat route for markers. null = a phrase/say
-                // marker consumed the reply: nothing further speaks
-                // for it (no local drain, no server-TTS fetch).
+                // Marker pass on bound replies (main chat binds via session); null = consumed by a phrase/say marker.
                 final String processed = text.isEmpty()
                         ? text : events.onBoundReply(mid, ftext);
                 if (processed == null) {
@@ -1187,10 +1084,7 @@ final class LinkClient {
                     events.log("⚠ Reply finished with NO text: nothing to speak."
                             + " If the task errored, the failure is on the Muse side; check main chat.");
                 } else if ("text".equals(openTurnModality)) {
-                    // Text-mode turn: server TTS refuses these by rule, so the
-                    // reply is spoken locally — stream chunks already went out
-                    // live; drain whatever is left (or everything, if the text
-                    // only arrived with the done event).
+                    // Text-mode turn: server TTS refuses it, so drain the rest locally.
                     List<String> rest = null;
                     synchronized (reply) {
                         if (reply.chunksSpoken == 0 && !processed.equals(ftext)) {
@@ -1202,14 +1096,7 @@ final class LinkClient {
                             reply.spokenUpTo = 0;
                             reply.textReplaced = false;
                         }
-                        // Drain whenever a remainder exists —
-                        // spokenUpTo was re-anchored into the final
-                        // text at replacement time, so the offset is
-                        // truthful again. (The old condition skipped
-                        // the drain whenever a completion had replaced
-                        // text after live speech: Case W's lost tail.)
-                        // heldChunk != null: a held paragraph chunk is
-                        // still owed even at spokenUpTo == length.
+                        // Drain any remainder, including a held paragraph chunk at spokenUpTo == length.
                         if ((reply.spokenUpTo < reply.text.length() || reply.heldChunk != null)
                                 && !(reply.markerHeld && reply.chunksSpoken > 0)) {
                             int remainder = reply.text.length() - reply.spokenUpTo;
@@ -1224,14 +1111,7 @@ final class LinkClient {
                         events.log("Reply fired " + reply.chunksSpoken + " chunks live.");
                     }
                 } else {
-                    // If sentences of this reply already spoke
-                    // live, tell the app how far live speech got —
-                    // the autospeak completion must finish the reply,
-                    // not gate its tail on the audio route (the tail
-                    // was stranded mid-reply on 2026-10-25 12:40,
-                    // and a routed completion would otherwise repeat
-                    // the head). Server TTS never speaks these tails
-                    // anyway (the platform catch-22).
+                    // Tell the app how far live speech got so autospeak finishes the tail instead of gating or repeating it.
                     if (reply.chunksSpoken > 0) {
                         int spoken;
                         synchronized (reply) { spoken = reply.spokenUpTo; }
@@ -1247,19 +1127,7 @@ final class LinkClient {
         }
     }
 
-    /**
-     * A reply that is NOT bound to a walkie turn — e.g. Alli answering a message
-     * Stuart typed in the main Muse app. Accumulate its text and, when it
-     * completes, hand it over via Events.onExternalReply; the app decides
-     * whether to speak it (autospeak toggle + audio-route gate live there).
-     * Replies the walkie itself handled are never re-fired (ownReplyIds).
-     * A reply with a tool call in the middle streams as several text
-     * segments under ONE message id and completes once per segment;
-     * completions therefore re-fire whenever the accumulated text has
-     * Grown — the app diffs against what it already spoke and
-     * speaks only the new suffix. Before v1.25 the first completion
-     * was final and everything after it was silently dropped.
-     */
+    /** Unbound replies (e.g. main Muse app chats): accumulate and re-fire on growth; the app speaks only the new suffix. */
     private void handleExternalEvent(String name, JSONObject payload, String messageId) {
         synchronized (ownReplyIds) {
             if (ownReplyIds.contains(messageId)) return;
@@ -1309,13 +1177,7 @@ final class LinkClient {
             if (completed.isEmpty()) completed = payload.optString("content");
             synchronized (st) {
                 if (!completed.isEmpty()) {
-                    // Never let a completion rewind the text.
-                    // A completion can repeat an earlier prefix while
-                    // deltas appended since already hold more (the
-                    // first-bullet bug: the tail was wiped, then the
-                    // duplicate check suppressed the fire entirely).
-                    // Keep whichever is longer; adopt the completion
-                    // only when it extends what was accumulated.
+                    // Never let a completion rewind the text; adopt it only when it extends what was accumulated.
                     String acc = st.text.toString();
                     if (acc.isEmpty() || completed.startsWith(acc)
                             || completed.length() > acc.length()) {
@@ -1349,24 +1211,10 @@ final class LinkClient {
         }
     }
 
-    /**
-     * Pull complete sentences out of a reply's accumulated text, starting where
-     * the last drain stopped. A sentence ends at . ! ? or a newline followed by
-     * whitespace/end; fragments under 8 chars wait for more text unless this is
-     * the final drain, which also emits the unterminated tail. Caller holds the
-     * reply lock (or accepts the small race — drains run on the reader thread).
-     */
-    // Mirror of SpeechText.PARAGRAPH_MERGE_CAP — keep in sync.
+    // Mirror of SpeechText.PARAGRAPH_MERGE_CAP; keep in sync.
     private static final int PARAGRAPH_MERGE_CAP = 160;
 
-    /** Sentence spans of a text under the drain's own boundary
-     *  rule (terminator . ! ? or newline, followed by space/newline/end).
-     *  Each span is [start, endNext, contentEnd): endNext skips the
-     *  spaces that follow — the same coordinates drainSentences
-     *  advances by. (Echo's spec named SpeechText.splitSentences; it
-     *  merges fragments and returns no coordinates, so it cannot yield
-     *  a frontier. The boundary rule here is the drain's own; only the
-     *  wrapper differs.) */
+    /** Sentence spans [start, endNext, contentEnd) under the drain's own boundary rule. */
     private static java.util.List<int[]> sentenceSpans(String t) {
         java.util.List<int[]> out = new ArrayList<>();
         int i = 0;
@@ -1390,10 +1238,7 @@ final class LinkClient {
         return out;
     }
 
-    /** Map the live-speech frontier from the streamed text into
-     *  a completion that replaced it. Layered per Echo's spec; every
-     *  outcome logs its layer. The never-repeat-the-head invariant
-     * Governs L4: a shrunk completion speaks nothing more. */
+    /** Map the live-speech frontier into a replacing completion (layers L1-L4); never repeats the head. */
     private int reanchor(String completed, String oldText, int oldFrontier,
             boolean held, String messageId) {
         // L1 — prefix: the completion kept everything already spoken.
@@ -1452,13 +1297,7 @@ final class LinkClient {
         // absorb pass at the end of the drain.
         List<Boolean> outPara = new ArrayList<>();
         String t = reply.text.toString();
-        // v2.06 fragment-hold: a non-final drain never speaks into
-        // the held fragment (it is a marker still arriving). At the
-        // final drain a fragment that never completed is logged
-        // and excluded — dropped, never spoken raw. (If the
-        // completed text replaced the streamed text and no longer
-        // ends with the fragment, the completion path in
-        // MainActivity applies the same cut.)
+        // Never speak into a held marker fragment; an unfinished fragment at the final drain is logged and dropped.
         if (reply.heldFragment != null && t.endsWith(reply.heldFragment)) {
             if (finalDrain) {
                 events.log("Held fragment never completed: "
@@ -1497,10 +1336,7 @@ final class LinkClient {
                     chunk = reply.heldChunk + " " + chunk;
                     reply.heldChunk = null;
                 }
-                // Hold a short paragraph-final chunk so
-                // the next chunk joins it in ONE utterance — the
-                // paragraph break then costs no fresh synthesis
-                // startup. The final drain always flushes it.
+                // Hold a short paragraph-final chunk so the next joins it in one utterance; the final drain flushes it.
                 if (para && chunk.length() < PARAGRAPH_MERGE_CAP && !finalDrain) {
                     reply.heldChunk = chunk;
                 } else {
@@ -1524,11 +1360,7 @@ final class LinkClient {
                 reply.heldChunk = null;
             }
         }
-        // The absorb pass — in the final drain this is the
-        // ONLY merge (the v1.97 hold joins chunks across calls,
-        // but a short reply is cut entirely here). In a mid-reply
-        // drain it is inert: paragraph-final chunks under the cap
-        // are held, never emitted, so nothing here can absorb.
+        // Final-drain absorb pass; inert mid-reply because short paragraph-final chunks are held.
         if (out.size() > 1) out = SpeechText.absorbParagraphs(out, outPara);
         reply.spokenUpTo = i;
         reply.chunksSpoken += out.size();
@@ -1680,12 +1512,7 @@ final class LinkClient {
         }
     }
 
-    /** v1.76 PROBE: post a user message addressed to a SPECIFIC
-     *  session — the /chat/subscribe body already speaks
-     *  session_id; the send body never has. Observe-only: the ack
-     *  is logged in full and turn state is NOT touched, so where
-     *  any reply binds (scoped side stream / external / bound) is
-     *  the data. Phase 0 of the chat-section design brief. */
+    /** Probe: post to a specific session without touching turn state; logs where the reply binds. */
     String probeSendToSession(final String sessionId, final String message) {
         if (!registered || transport == null) return "not registered";
         try {
@@ -1712,10 +1539,7 @@ final class LinkClient {
         }
     }
 
-    /** Post a text message INTO a chosen
-     *  thread — the probe's session_id send, promoted to a real
-     *  send. Turn state is NOT touched: the reply arrives on that
-     *  thread's scoped stream and is handled as a side reply. */
+    /** Post text into a chosen thread; the reply arrives on its scoped stream. Turn state untouched. */
     String sendChatToSession(final String sessionId, final String message) {
         if (!registered || transport == null) return "not registered";
         try {
@@ -1734,10 +1558,7 @@ final class LinkClient {
         }
     }
 
-    /** Post a WAV voice note INTO a chosen
-     *  thread. Modality pinned to "text" (the platform catch-22);
-     *  the reply arrives on the thread's scoped stream. Turn state
-     *  is NOT touched. */
+    /** Post a WAV note into a chosen thread (modality "text"); turn state untouched. */
     String sendVoiceToSession(final byte[] wavBytes, final String sessionId) {
         if (!registered || transport == null) return "not registered";
         if (wavBytes == null || wavBytes.length == 0 || wavBytes.length > 2 * 1024 * 1024) {

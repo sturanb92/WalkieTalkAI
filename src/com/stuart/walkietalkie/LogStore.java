@@ -11,16 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Persistent session log + last-crash record (v1.26, the change-list
- * items "crash-catcher" and "share log as file"). The in-app log view
- * is in-memory only, so a crash used to erase the only evidence of
- * itself. Every line passed to MainActivity.log() is also appended
- * here with a timestamp, the file survives process death, and the
- * uncaught-exception handler in WalkieApp writes the stack trace to
- * the crash file before the process dies. Capped at ~512 KB, trimmed
- * to the most recent lines.
- */
+/** Persistent log and last-crash record; survives process death, capped at ~512 KB. */
 final class LogStore {
     private static final long MAX_BYTES = 512 * 1024;
     private static File logFile;

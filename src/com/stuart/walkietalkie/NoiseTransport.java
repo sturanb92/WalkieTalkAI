@@ -7,13 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The HTTP-over-Noise transport from musegadget/noise (transport.py,
- * envelope.py, framing.py), client side: application requests out,
- * responses / body chunks / resets in. Protobuf envelopes, chunked at
- * 65489 payload bytes per NoiseTransportFrame, each frame AES-GCM sealed
- * with the session's send CipherState (empty AD).
- */
+/** HTTP-over-Noise client transport (protobuf envelopes, 65489-byte frames, AES-GCM). */
 final class NoiseTransport {
     static final int MAX_CHUNK_PAYLOAD = 65489;
 

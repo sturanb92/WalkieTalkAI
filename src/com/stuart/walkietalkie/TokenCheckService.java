@@ -11,14 +11,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 
-/**
- * Widget Token check: sends the token question over the live
- * gadget link and lets Alli's spoken reply carry the percentage.
- * Short-lived foreground service; never opens the app. If the link
- * is down it says so on the widget instead of failing silently.
- * The reply arrives on the normal turn path and speaks like any
- * other reply; no app-side answer logic is needed.
- */
+/** Widget token check: asks over the live link; the spoken reply carries the answer. */
 public class TokenCheckService extends Service {
     private static final String CHANNEL = "token_check";
     private static final int NOTIF_ID = 3002;

@@ -7,14 +7,7 @@ import android.provider.AlarmClock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Spoken commands the phone
- * handles itself, with no chat round-trip — a timer, an alarm,
- * a speech-mode switch, a phrase from the bank. Matching is
- * deliberately narrow: anything that doesn't clearly match
- * returns null and the words fall through to a normal chat
- * turn, so nothing he says ever gets swallowed by a guess.
- */
+/** Narrow local commands (timer, alarm, mode, phrase); anything unclear falls through to chat. */
 final class QuickActions {
 
     /** The session's voice for phrase actions. */

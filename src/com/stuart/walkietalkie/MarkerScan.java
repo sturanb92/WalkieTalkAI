@@ -1,21 +1,6 @@
 package com.stuart.walkietalkie;
 
-/**
- * The ONE walkie-marker grammar, shared by LinkClient and
- * MainActivity (they used to keep private copies "in sync" by
- * comment), plus the partial-fragment hold from the 2026-11-04
- * design note.
- *
- * Replies stream in chunks; a [[walkie:…]] marker can straddle a
- * chunk boundary (chunk N ends "…[[walkie:phr", chunk N+1 starts
- * "ase=gig]]"). A scan that runs before the closing chunk arrives
- * sees no marker at all, and the fragment's first half can be
- * spoken or stripped as prose. The hold: on any non-final scan,
- * text from a plausible unterminated marker start is held back;
- * on the next segment the reassembled text is scanned whole. A
- * fragment still unterminated at completion is logged and dropped
- * — never spoken raw, never shown raw.
- */
+/** The one walkie-marker grammar plus the fragment hold for markers split across stream chunks. */
 final class MarkerScan {
 
     static final java.util.regex.Pattern PATTERN =
@@ -25,13 +10,7 @@ final class MarkerScan {
     private static final String HEAD = "[[walkie:";
     private static final int MAX_FRAGMENT = 160;
 
-    /**
-     * Index of the last "[[" in s whose tail is a plausible
-     * unterminated marker prefix, or -1. Plausible means: no "]]"
-     * follows it, the tail is short, and it is either a prefix of
-     * "[[walkie:" or "[[walkie:" + a partial/whole verb ([a-z_]*)
-     * with an optional "=…" argument containing no ']'.
-     */
+    /** Index of the last plausible unterminated marker start, or -1. */
     static int fragmentStart(CharSequence s) {
         if (s == null) return -1;
         int idx = -1;

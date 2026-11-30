@@ -12,34 +12,12 @@ import android.os.Bundle;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/**
- * Skill XP announcements (v2.02, Set 3): Skill XP has no voice of
- * its own; its level-ups arrive here. call() is the surface
- * because it exposes the CALLING UID — the two apps carry
- * different signing keys, so the guard is the caller's package
- * name (on one device, no other app can hold Skill XP's package).
- * Anything else is rejected and logged.
- *
- * An accepted announcement is QUEUED (SharedPreferences) and an
- * in-app broadcast nudges MainActivity to drain it through the
- * one governed speech path (phrase machinery — modes absolute,
- * Shut Up never pierced). If the activity isn't alive, the queue
- * drains on next launch. This provider never speaks itself:
- * one speech path, no second TTS surface.
- * extras: "text" (the line), "family" (phrase family, default
- * "level_up" — its bank entry supplies the flourish).
- */
+/** Skill XP level-ups arrive here; callers are checked by package name, queued, and spoken by MainActivity's one speech path. */
 public class AnnounceProvider extends ContentProvider {
 
     static final String PREFS = "walkie_announce";
     static final String ACTION = "com.stuart.walkietalkie.ANNOUNCE";
-    // The queue append below is a read-modify-write on the
-    // prefs string; two announce calls landing together (a skill
-    // crossing + the Character crossing in one ingest — the common
-    // case) are dispatched on separate binder threads and raced:
-    // each read the same starting queue and the last write won,
-    // silently overwriting the first announcement. One static lock
-    // serializes the append.
+    // One lock serializes the queue read-modify-write; concurrent binder calls used to overwrite each other.
     private static final Object QUEUE_LOCK = new Object();
     private static final String SKILLXP_PACKAGE = "com.stuart.skillxp.game";
 
