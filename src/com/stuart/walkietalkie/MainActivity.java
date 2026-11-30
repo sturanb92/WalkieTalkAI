@@ -6372,8 +6372,14 @@ public class MainActivity extends Activity {
      *  Completing the wizard now sets it. "Set up later" keeps
      *  its own flag (setup_checklist_dismissed), untouched. */
     void completeWizardSetup() {
-        prefs.edit().putBoolean("setup_established", true)
-                .remove("wizard_resume_step").apply();
+        android.content.SharedPreferences.Editor ed = prefs.edit()
+                .putBoolean("setup_established", true)
+                .remove("wizard_resume_step");
+        // Review pass W1: a finished setup also keeps the link up
+        // (reconnect retries after a drop), unless the tester has
+        // already set the toggle themselves.
+        if (!prefs.contains("auto_connect")) ed.putBoolean("auto_connect", true);
+        ed.apply();
         log("Setup finished — the setup guide won't open again;"
                 + " the full checklist lives under Settings,"
                 + " SETUP & SYSTEM.");
