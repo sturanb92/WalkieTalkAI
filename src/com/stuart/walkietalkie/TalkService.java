@@ -190,7 +190,7 @@ public class TalkService extends Service {
 
     private boolean startRecording() {
         try {
-            // v1.72: starting a recording while Alli speaks stops
+            // v1.72: starting a recording while the agent speaks stops
             // her FIRST (the "shut up" fix) — otherwise the mic-drop
             // gate eats the words, "shut up" included, and queued
             // speech resumes over the recording.
@@ -233,7 +233,7 @@ public class TalkService extends Service {
                             reads++;
                             if (n > 0) readBytes += n;
                             else if (n < 0) errReads++;
-                            // Drop Alli's own playback from the capture
+                            // Drop the agent's own playback from the capture
                             // while speech is playing (change-list item 1).
                             // v2.09: sounding() also covers the guard
                             // tail after speech ends or is reset.

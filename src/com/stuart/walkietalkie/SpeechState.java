@@ -1,14 +1,14 @@
 package com.stuart.walkietalkie;
 
 /**
- * Shared "Alli is speaking right now" state (v1.20, change-list
+ * Shared "the agent is speaking right now" state (v1.20, change-list
  * item 1). The autospeak feedback loop of 2026-10-22 happened
  * because a reply was spoken aloud while the walkie mic was live,
  * and the app recorded its own playback as a new voice note. Every
  * speech path (in-app TTS, the Repeat service, server-MP3 playback)
  * brackets playback with start()/stop(); both recorders check
  * {@link #speaking} and drop captured audio while it is true, so
- * Alli's own voice never lands in a recording. The counter (not a
+ * the agent's own voice never lands in a recording. The counter (not a
  * bare flag) keeps overlapping/queued utterances correct: speech
  * counts as playing until the LAST queued utterance finishes.
  *
@@ -27,7 +27,7 @@ public class SpeechState {
     public static volatile boolean speaking = false;
     private static int active = 0;
 
-    // v2.00: who is speaking, for the on-screen line ("Alli is
+    // v2.00: who is speaking, for the on-screen line ("the agent is
     // speaking…" / "<lane> is speaking…"). Set by the speak funnel
     // wherever the utterance's per-chat profile applies; read by the
     // presence renderer only while {@link #speaking} is true. Best

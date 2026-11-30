@@ -44,7 +44,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Alli Walkie-Talkie — pairing + Stage 3 link.
+ * the agent Walkie-Talkie — pairing + Stage 3 link.
  *
  * Tests the two halves of the Muse Gadget channel from an Android app:
  *  1. Identity + SDK token + a probe of api.muse.ai/fetch_vms.
@@ -204,7 +204,7 @@ public class MainActivity extends Activity {
      *  offset map is needed. */
     LinearLayout transcriptBox;
     /** The seen-watermark captured when a thread was opened;
-     *  Alli entries newer than it render with a NEW tag until
+     *  the agent entries newer than it render with a NEW tag until
      *  the on-screen timeout advances the stored watermark. */
     long threadRenderSeenTs;
     Runnable threadSeenTimer;
@@ -329,7 +329,7 @@ public class MainActivity extends Activity {
     // queued utterances are still in flight (see SpeechFocus).
     private int utteranceSeq = 0;
     // v2.00: spoken self-introduction tracking (Echo's assessed
-    // design, Stuart's go 2026-11-01). An intro ("Alli here",
+    // design, Stuart's go 2026-11-01). An intro ("the agent here",
     // "Echo here") fires at a reply read-out's set start when the
     // speaking session differs from the last spoken one, or after
     // >= 5 min with no speech; the same chat continuing back-to-
@@ -381,7 +381,7 @@ public class MainActivity extends Activity {
             prefs.edit().putString("voice_modality", "text").apply();
         }
         // v1.99 seed (Echo-confirmed, seed-IF-UNSET only): Stuart's
-        // standing casting is main/Alli = Sarah on Marmalade/Kokoro.
+        // standing casting is main/the agent = Sarah on Marmalade/Kokoro.
         // Fill the main engine+voice ONLY when neither key exists —
         // an explicit choice (including an explicit "System default")
         // always wins, and the flag makes the seed one-time.
@@ -648,7 +648,7 @@ public class MainActivity extends Activity {
         refreshVoiceButton();
         // The walkie never asked for notification permission before the
         // BT Signal merge — on Android 13+ that silently suppresses the
-        // "Alli Voice Mode ON" signal (and every other notification the
+        // "the agent Voice Mode ON" signal (and every other notification the
         // app posts). Ask once at startup when it is missing.
         // v2.22: not on a fresh launch, though — while the first-run
         // wizard is still pending, the wizard's Permissions step owns
@@ -2407,7 +2407,7 @@ public class MainActivity extends Activity {
             @Override public void onAgentStatus(String activity) {
                 // v1.46 widget thinking status: mirror agent activity on
                 // the widget; "online" means idle, so revert to ready.
-                // v1.47: bare activity only, no "Alli: " prefix (Stuart
+                // v1.47: bare activity only, no "the agent: " prefix (Stuart
                 // 11:19, live feedback on v1.46).
                 if (gen == linkGeneration) {
                     // v1.55: the activity feeds the Presence WORKING
@@ -3026,7 +3026,7 @@ public class MainActivity extends Activity {
         } else if (SpeechState.speaking) {
             word = "SPEAKING";
             // v2.00: the line names the actual speaker (main ->
-            // "Alli is speaking…", a side chat -> "<lane> is
+            // "the agent is speaking…", a side chat -> "<lane> is
             // speaking…"), from the funnel's current-speaker label.
             line1 = SpeechState.speakerLabel + " is speaking…";
             line2 = "";
@@ -3239,7 +3239,7 @@ public class MainActivity extends Activity {
         return out.toString().replaceAll("\\s+", " ").trim();
     }
 
-    /** Bank-write markers (v1.73): Alli edits the phrase bank
+    /** Bank-write markers (v1.73): the agent edits the phrase bank
      *  over the link, no rebuild —
      *  [[walkie:bank_add=<trigger>|<text>]] upserts an entry,
      *  [[walkie:bank_remove=<trigger>]] deletes one. Unlike
@@ -3904,7 +3904,7 @@ public class MainActivity extends Activity {
         // the spoken self-introduction. sessionKey NEVER changes
         // with voice settings (unlike key), so tuning a voice can't
         // fake a speaker change. speakerName is the short display
-        // name ("Alli", "Echo", …).
+        // name ("the agent", "Echo", …).
         final String sessionKey;
         final String speakerName;
         ChatProfile(String key, String voiceName, float pitch, float rate,
@@ -4728,7 +4728,7 @@ public class MainActivity extends Activity {
      * v1.24): the in-app walkie mapping applies ONLY while WALKIE KEYS
      * mode is on (the accessibility key service enabled) — Vol Down is
      * the walkie button (same tap/hold gestures as the on-screen Talk
-     * button) and Vol Up repeats Alli's last spoken reply, both
+     * button) and Vol Up repeats the agent's last spoken reply, both
      * swallowed so they don't change the volume. In VOLUME KEYS mode
      * the keys fall through to the system untouched, so the rocker
      * controls volume in the app exactly like the chip says. With
@@ -4791,7 +4791,7 @@ public class MainActivity extends Activity {
         // button or press-anywhere), the note routes there.
         recordTargetSession = (threadsShown && currentThread != null
                 && !HOME_THREAD.equals(currentThread)) ? currentThread : null;
-        // v1.72 (the "shut up" fix): pressing to talk while Alli
+        // v1.72 (the "shut up" fix): pressing to talk while the agent
         // is speaking stops her FIRST and latches silence — before,
         // the mic-drop gate ate the words spoken over her (a spoken
         // "shut up" never arrived anywhere) and queued/streaming
@@ -4803,7 +4803,7 @@ public class MainActivity extends Activity {
             // callbacks, the mic-drop gate stays on, and recordings
             // get eaten whole (2026-10-28: two widget notes, kept=0).
             // Speech is stopped and silence is latched; if he is
-            // recording, Alli is definitionally not speaking — clear
+            // recording, the agent is definitionally not speaking — clear
             // the gate now instead of at the 5-minute watchdog.
             SpeechState.reset();
             // v2.09: the reset stays (his words must not be eaten),
@@ -5037,7 +5037,7 @@ public class MainActivity extends Activity {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    /** Alli styling for the big Talk button: 0 idle, 1 pressed, 2 recording. */
+    /** the agent styling for the big Talk button: 0 idle, 1 pressed, 2 recording. */
     void setTalkStyle(int mode) {
         if (talkBar == null) return;
         // v1.56: styles the Talk BAR container (Amendment A);
@@ -5177,7 +5177,7 @@ public class MainActivity extends Activity {
         refreshThreadDot();
     }
 
-    /** The chip's violet dot: any thread holding unseen Alli
+    /** The chip's violet dot: any thread holding unseen the agent
      *  entries (the chip itself hides in the detail's compact
      *  chrome; the dot matters on the home surface). */
     void refreshThreadDot() {
@@ -5333,7 +5333,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Newest Alli-entry timestamp in a thread's transcript. */
+    /** Newest the agent-entry timestamp in a thread's transcript. */
     long newestAlliTs(String threadId) {
         loadTranscripts();
         long best = 0;
@@ -5668,7 +5668,7 @@ public class MainActivity extends Activity {
     }
 
     /** Append (or grow, by message id) a transcript entry.
-     *  who: "you" or "alli". Alli entries upsert by message id —
+     *  who: "you" or "alli". the agent entries upsert by message id —
      *  completions re-fire with fuller text. Cap 40 per thread. */
     void transcriptAppend(String threadId, String who, String text, String mid) {
         if (text == null || text.trim().isEmpty()) return;
@@ -5827,9 +5827,9 @@ public class MainActivity extends Activity {
                     // v1.79 (Stuart): newest FIRST — with the Flip
                     // bent, the latest reply sits at the top where
                     // he can see it; history scrolls away below.
-                    // v1.80 (Palette + Stuart): Alli reads
+                    // v1.80 (Palette + Stuart): the agent reads
                     // full-bright (#F4F0FF), his own lines dimmer
-                    // lavender; unseen Alli entries are "fresh".
+                    // lavender; unseen the agent entries are "fresh".
                     for (int i = arr.length() - 1; i >= 0; i--) {
                         org.json.JSONObject e = arr.getJSONObject(i);
                         boolean you = "you".equals(e.optString("w"));
@@ -5922,7 +5922,7 @@ public class MainActivity extends Activity {
 
     /**
      * The header volume icon mirrors the MEDIA stream (the one
-     * Alli's voice plays on): 🔇 at zero, 🔉 low, 🔊 otherwise —
+     * the agent's voice plays on): 🔇 at zero, 🔉 low, 🔊 otherwise —
      * so Stuart can tell at a glance when it's off, which matters
      * because the accessibility key service consumes the rocker.
      */
@@ -7197,7 +7197,7 @@ public class MainActivity extends Activity {
         playMp3(lastVoiceFile.getAbsolutePath());
     }
 
-    /** Vol Up: replay Alli's last spoken reply (server MP3 if there was one, else its text). */
+    /** Vol Up: replay the agent's last spoken reply (server MP3 if there was one, else its text). */
     void repeatLastReply() {
         final String mp3 = lastReplyMp3Path;
         if (mp3 != null && new java.io.File(mp3).exists()) {
@@ -7496,7 +7496,7 @@ public class MainActivity extends Activity {
                                 log("Phone voice: " + SpeechText.applyVoice(
                                         MainActivity.this, localTts,
                                         prefs.getString("voice_name", "")));
-                                // Track playback so the mic drops Alli's own
+                                // Track playback so the mic drops the agent's own
                                 // voice from any live recording (item 1).
                                 localTts.setOnUtteranceProgressListener(
                                         new android.speech.tts.UtteranceProgressListener() {

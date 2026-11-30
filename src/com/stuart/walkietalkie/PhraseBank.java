@@ -14,7 +14,7 @@ import java.util.List;
  * so new phrases are added from the Console's PHRASE BANK card
  * without rebuilding the app. On-device TTS renders the text.
  *
- * Trigger protocol (documented in the goal file): Alli ends a
+ * Trigger protocol (documented in the goal file): the agent ends a
  * chat reply with a marker instead of prose —
  *   [[walkie:phrase=<trigger>]]            speak the entry
  *   [[walkie:phrase=<trigger>|<subject>]]  speak it with a subject

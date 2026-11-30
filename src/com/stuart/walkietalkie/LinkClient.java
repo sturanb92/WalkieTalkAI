@@ -44,7 +44,7 @@ final class LinkClient {
         void onTtsUnavailable(String messageId, String replyText);
         /** A sentence-sized chunk of a streaming reply, ready to speak locally. */
         void onSpeak(String chunk, boolean flush);
-        /** A completed reply that did NOT come from a walkie turn (e.g. Alli
+        /** A completed reply that did NOT come from a walkie turn (e.g. the agent
          *  answering a message typed in the main Muse app). */
         void onExternalReply(String messageId, String replyText);
         /** A reply that already spoke some sentences live (via onSpeak)
@@ -1249,7 +1249,7 @@ final class LinkClient {
     }
 
     /**
-     * A reply that is NOT bound to a walkie turn — e.g. Alli answering a message
+     * A reply that is NOT bound to a walkie turn — e.g. the agent answering a message
      * Stuart typed in the main Muse app. Accumulate its text and, when it
      * completes, hand it over via Events.onExternalReply; the app decides
      * whether to speak it (autospeak toggle + audio-route gate live there).

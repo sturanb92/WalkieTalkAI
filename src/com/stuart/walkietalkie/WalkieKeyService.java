@@ -19,7 +19,7 @@ import android.view.accessibility.AccessibilityEvent;
  * Settings -> Accessibility -> Installed apps. While enabled:
  *   Vol Down = talk (tap toggles recording, hold is walkie mode,
  *              press while recording stops and sends on release)
- *   Vol Up   = repeat Alli's last reply
+ *   Vol Up   = repeat the agent's last reply
  * Both keys are consumed, so they do not change the volume while the
  * service is on — except during phone calls, where the keys pass
  * through untouched for in-call volume. Disabling the service in

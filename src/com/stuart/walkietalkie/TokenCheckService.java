@@ -13,7 +13,7 @@ import android.os.Looper;
 
 /**
  * Widget Token check (v1.43): sends the token question over the live
- * gadget link and lets Alli's spoken reply carry the percentage.
+ * gadget link and lets the agent's spoken reply carry the percentage.
  * Short-lived foreground service; never opens the app. If the link
  * is down it says so on the widget instead of failing silently.
  * The reply arrives on the normal turn path and speaks like any
