@@ -10,6 +10,8 @@ Push-to-talk Android app for talking with your Muse by voice. Hold to talk, let 
 
 Grab the APK from [Releases](../../releases) (v1.0.5). Install it, open it, and follow the setup steps. You'll need your Muse sign-in and a second Android device for pairing.
 
+Your Muse can help you set it up — it can read the setup guide and walk you through it.
+
 ## Build it
 
 No Gradle. `bash build.sh` builds and signs the APK.
